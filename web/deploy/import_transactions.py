@@ -55,9 +55,18 @@ def account_name(row: dict) -> str:
     return f"{institution} — {name}{suffix}"[:100]
 
 
+def transfer_target_name(row: dict) -> str | None:
+    institution = row.get("transfer_target_institution")
+    name = row.get("transfer_target_account_name")
+    last4 = row.get("transfer_target_last4")
+    if not (institution or name or last4):
+        return None
+    return account_name({"institution": institution, "account_name": name, "last4": last4})
+
+
 def category_name(row: dict, income: bool) -> str | None:
-    primary = str(row.get("personal_finance_category_primary") or "").lower()
-    detailed = str(row.get("personal_finance_category_detailed") or "").lower()
+    primary = str(row.get("corrected_primary") or row.get("personal_finance_category_primary") or "").lower()
+    detailed = str(row.get("corrected_detailed") or row.get("personal_finance_category_detailed") or "").lower()
     if not detailed or primary == "transfers":
         return None
     # The bank's detailed category is the source of truth. We only make it
@@ -66,7 +75,7 @@ def category_name(row: dict, income: bool) -> str | None:
 
 
 def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict[tuple[str, str], int]) -> dict | None:
-    detailed = str(row.get("personal_finance_category_detailed") or "").lower()
+    detailed = str(row.get("corrected_detailed") or row.get("personal_finance_category_detailed") or "").lower()
     name = str(row.get("name") or row.get("merchant_name") or "Imported transaction").strip()
     is_card_payment = "credit_card_payment" in detailed or (
         "payment" in name.lower() and detailed.startswith("transfers_")
@@ -84,14 +93,14 @@ def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict
     # single linked transfer changes both account balances without becoming an
     # expense. Rows without a target remain skipped rather than guessed.
     if is_card_payment:
-        target_source_id = row.get("transfer_to_account_id")
+        target_source_id = row.get("transfer_to_account_id") or transfer_target_name(row)
         if not has_normalized_amount or raw_value >= 0 or not target_source_id or str(target_source_id) not in accounts:
             return None
     income = (raw_value >= 0) if has_normalized_amount else raw_value < 0
-    primary = str(row.get("personal_finance_category_primary") or "").lower()
+    primary = str(row.get("corrected_primary") or row.get("personal_finance_category_primary") or "").lower()
     source_account_id = str(row.get("account_id") or account_name(row))
     account_id = accounts[source_account_id]
-    target_source_id = row.get("transfer_to_account_id")
+    target_source_id = row.get("transfer_to_account_id") or transfer_target_name(row)
     is_transfer = (is_card_payment or primary == "transfers") and target_source_id and str(target_source_id) in accounts
     tx_type = "transfer" if is_transfer else ("income" if income else "expense")
     category = category_name(row, income)
@@ -106,7 +115,7 @@ def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict
         "amount": f"{amount:.2f}",
         "description": name[:255],
         "merchant": str(row.get("merchant_name") or "")[:150] or None,
-        "notes": f"{marker} · {source} · source_category={row.get('personal_finance_category_detailed') or 'uncategorized'}",
+        "notes": f"{marker} · {source} · source_category={row.get('corrected_detailed') or row.get('personal_finance_category_detailed') or 'uncategorized'}",
         "date": str(row.get("date") or "")[:10],
     }
 
@@ -114,7 +123,7 @@ def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict
 def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("Usage: AURUM_API_PASSWORD='...' ./deploy/import_transactions.py /path/to/*.json")
-    files = [Path(item) for item in sys.argv[1:]]
+    files = [Path(item) for item in sys.argv[1:] if not item.startswith("--")]
     source_rows = [(path.name, row) for path in files for row in rows(path)]
     remote_accounts = api("/accounts?include_archived=true")
     accounts = {str(item["name"]): item["id"] for item in remote_accounts}  # type: ignore[index]
@@ -126,6 +135,7 @@ def main() -> None:
             item = api("/accounts", "POST", {"name": name, "type": account_type(next(row for source, row in source_rows if str(row.get("account_id") or account_name(row)) == source_id).get("account_type"))})
             accounts[name] = item["id"]  # type: ignore[index]
     accounts_by_source = {source_id: accounts[name] for source_id, name in source_accounts.items()}
+    accounts_by_source.update({name: accounts[name] for name in source_accounts.values()})
     categories_remote = api("/categories")
     categories = {(item["kind"], item["name"]): item["id"] for item in categories_remote}  # type: ignore[index]
     category_colors = ["#2a78d6", "#1baf7a", "#eb6834", "#4a3aa7", "#e34948", "#eda100", "#e87ba4", "#008300"]
@@ -160,6 +170,11 @@ def main() -> None:
         if len(existing) >= response["total"] or not response["items"]:  # type: ignore[index]
             break
         page += 1
+    if "--replace" in sys.argv:
+        for item in existing_by_marker.values():
+            api(f"/transactions/{item['id']}", "DELETE")
+        existing.clear()
+        existing_by_marker.clear()
     pending = []
     repaired = 0
     for item in normalized:
