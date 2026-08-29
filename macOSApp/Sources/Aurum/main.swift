@@ -513,7 +513,7 @@ struct AddGoalView: View {
     }
     private func create() {
         guard let amount = Double(target.replacingOccurrences(of: ",", with: ".")), amount > 0, !name.trimmingCharacters(in: .whitespaces).isEmpty else { error = "Enter a name and a positive target."; return }
-        Task { await store.addGoal(name: name, target: amount); dismiss() }
+        Task { if await store.addGoal(name: name, target: amount) { dismiss() } else { error = "Server did not save the goal. Check the connection and try again." } }
     }
 }
 
@@ -576,7 +576,7 @@ struct AddRecurringView: View {
     }
     private func create() {
         guard let value = Double(amount.replacingOccurrences(of: ",", with: ".")), value > 0, !description.trimmingCharacters(in: .whitespaces).isEmpty, !account.isEmpty else { error = "Enter a description, positive amount and account."; return }
-        Task { await store.addRecurring(type: type, amount: value, description: description, account: account, frequency: frequency, anchorDate: anchorDate); dismiss() }
+        Task { if await store.addRecurring(type: type, amount: value, description: description, account: account, frequency: frequency, anchorDate: anchorDate) { dismiss() } else { error = "Server did not save the recurring transaction. Check the connection and try again." } }
     }
 }
 
@@ -598,7 +598,7 @@ struct AddBudgetView: View {
     }
     private func create() {
         guard let categoryID, let amount = Double(limit.replacingOccurrences(of: ",", with: ".")), amount > 0 else { error = "Choose a category and enter a positive limit."; return }
-        Task { await store.addBudget(categoryID: categoryID, limit: amount); dismiss() }
+        Task { if await store.addBudget(categoryID: categoryID, limit: amount) { dismiss() } else { error = "Server did not save the budget. Check the connection and try again." } }
     }
 }
 
@@ -904,22 +904,22 @@ struct RemoteAPIClient {
         transactions.sort { $0.date > $1.date }
     }
 
-    func addGoal(name: String, target: Double) async {
-        guard let client = remoteClient else { return }
-        do { try await client.createGoal(name: name, target: target); goals = (try? await client.goals()) ?? goals }
-        catch { connectionStatus = "Server unavailable — local data" }
+    func addGoal(name: String, target: Double) async -> Bool {
+        guard let client = remoteClient else { return false }
+        do { try await client.createGoal(name: name, target: target); goals = (try? await client.goals()) ?? goals; return true }
+        catch { connectionStatus = "Server unavailable — local data"; return false }
     }
 
-    func addBudget(categoryID: Int, limit: Double) async {
-        guard let client = remoteClient else { return }
-        do { try await client.createBudget(categoryID: categoryID, limit: limit); budgets = (try? await client.budgetStatus()) ?? budgets }
-        catch { connectionStatus = "Server unavailable — local data" }
+    func addBudget(categoryID: Int, limit: Double) async -> Bool {
+        guard let client = remoteClient else { return false }
+        do { try await client.createBudget(categoryID: categoryID, limit: limit); budgets = (try? await client.budgetStatus()) ?? budgets; return true }
+        catch { connectionStatus = "Server unavailable — local data"; return false }
     }
 
-    func addRecurring(type: TransactionType, amount: Double, description: String, account: String, frequency: String, anchorDate: Date) async {
-        guard let client = remoteClient, let accountID = remoteAccountIDs[account] else { return }
-        do { try await client.createRecurring(accountID: accountID, type: type, amount: amount, description: description, frequency: frequency, anchorDate: Self.isoDate.string(from: anchorDate)); recurring = (try? await client.recurring()) ?? recurring }
-        catch { connectionStatus = "Server unavailable — local data" }
+    func addRecurring(type: TransactionType, amount: Double, description: String, account: String, frequency: String, anchorDate: Date) async -> Bool {
+        guard let client = remoteClient, let accountID = remoteAccountIDs[account] else { return false }
+        do { try await client.createRecurring(accountID: accountID, type: type, amount: amount, description: description, frequency: frequency, anchorDate: Self.isoDate.string(from: anchorDate)); recurring = (try? await client.recurring()) ?? recurring; return true }
+        catch { connectionStatus = "Server unavailable — local data"; return false }
     }
 
     func importCSV(from url: URL) throws -> Int {
