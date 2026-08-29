@@ -282,8 +282,15 @@ struct TransactionsView: View {
             switch result {
             case .success(let url):
                 do {
-                    let imported = try url.pathExtension.lowercased() == "json" ? store.importJSON(from: url) : store.importCSV(from: url)
-                    importMessage = "Imported \(imported) transaction\(imported == 1 ? "" : "s") from \(url.lastPathComponent)."
+                    if url.pathExtension.lowercased() == "json" {
+                        Task { @MainActor in
+                            do { let imported = try await store.importJSONAndSync(from: url); importMessage = "Imported \(imported) transaction\(imported == 1 ? "" : "s") from \(url.lastPathComponent)." }
+                            catch { importMessage = "Import failed: \(error.localizedDescription)" }
+                        }
+                    } else {
+                        let imported = try store.importCSV(from: url)
+                        importMessage = "Imported \(imported) transaction\(imported == 1 ? "" : "s") locally from \(url.lastPathComponent)."
+                    }
                 } catch { importMessage = "Import failed: \(error.localizedDescription)" }
             case .failure(let error): importMessage = "Import cancelled or failed: \(error.localizedDescription)"
             }
@@ -330,8 +337,15 @@ struct ImportView: View {
             switch result {
             case .success(let url):
                 do {
-                    let count = try url.pathExtension.lowercased() == "json" ? store.importJSON(from: url) : store.importCSV(from: url)
-                    message = "Imported \(count) transaction\(count == 1 ? "" : "s")."
+                    if url.pathExtension.lowercased() == "json" {
+                        Task { @MainActor in
+                            do { let count = try await store.importJSONAndSync(from: url); message = "Imported \(count) transaction\(count == 1 ? "" : "s") to the server." }
+                            catch { message = "Import failed: \(error.localizedDescription)" }
+                        }
+                    } else {
+                        let count = try store.importCSV(from: url)
+                        message = "Imported \(count) transaction\(count == 1 ? "" : "s") locally."
+                    }
                 } catch { message = "Import failed: \(error.localizedDescription)" }
             case .failure(let error): message = error.localizedDescription
             }
@@ -574,6 +588,20 @@ struct RemoteTransactionPage: Decodable {
     private enum CodingKeys: String, CodingKey { case items, total, page, pageSize = "page_size" }
 }
 
+struct RemoteBulkResult: Decodable { let created: Int }
+struct RemoteCreatePayload: Encodable, Sendable {
+    let accountID: Int
+    let categoryID: Int?
+    let transferAccountID: Int?
+    let type: TransactionType
+    let amount: String
+    let description: String
+    let merchant: String?
+    let notes: String?
+    let date: String
+    private enum CodingKeys: String, CodingKey { case accountID = "account_id", categoryID = "category_id", transferAccountID = "transfer_account_id", type, amount, description, merchant, notes, date }
+}
+
 enum KeychainPassword {
     private static let service = "com.rdsinteractive.aurum.remote-api"
     static func read() -> String? {
@@ -632,6 +660,12 @@ struct RemoteAPIClient {
         let payload: [String: Any] = ["account_id": accountID, "category_id": NSNull(), "transfer_account_id": NSNull(), "type": type.rawValue, "amount": String(format: "%.2f", amount), "description": description, "date": date]
         let body = try JSONSerialization.data(withJSONObject: payload)
         let _: RemoteTransaction = try await request("transactions", method: "POST", body: body)
+    }
+
+    func bulkCreate(_ items: [RemoteCreatePayload]) async throws -> Int {
+        let body = try JSONEncoder().encode(["items": items])
+        let result: RemoteBulkResult = try await request("transactions/bulk", method: "POST", body: body)
+        return result.created
     }
 }
 
@@ -727,14 +761,37 @@ struct RemoteAPIClient {
     }
 
     func importJSON(from url: URL) throws -> Int {
+        let imported = try parseJSON(from: url)
+        transactions.insert(contentsOf: imported, at: 0)
+        return imported.count
+    }
+
+    func importJSONAndSync(from url: URL) async throws -> Int {
+        let imported = try parseJSON(from: url)
+        guard let client = remoteClient, !remoteAccountIDs.isEmpty else {
+            transactions.insert(contentsOf: imported, at: 0)
+            return imported.count
+        }
+        let payload = imported.compactMap { item -> RemoteCreatePayload? in
+            guard let accountID = remoteAccountIDs[item.account] else { return nil }
+            return RemoteCreatePayload(accountID: accountID, categoryID: nil, transferAccountID: nil, type: item.type, amount: String(format: "%.2f", item.amount), description: item.description, merchant: item.merchant, notes: item.sourceJSON, date: String(item.date.prefix(10)))
+        }
+        guard !payload.isEmpty else {
+            transactions.insert(contentsOf: imported, at: 0)
+            return imported.count
+        }
+        _ = try await client.bulkCreate(payload)
+        await refreshRemote()
+        return imported.count
+    }
+
+    private func parseJSON(from url: URL) throws -> [TransactionItem] {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url))
         let records = JSONImporter.records(from: object)
         guard !records.isEmpty else { throw JSONImportError.noTransactions }
-        let imported = records.compactMap(JSONImporter.normalize)
-        transactions.insert(contentsOf: imported, at: 0)
-        return imported.count
+        return records.compactMap(JSONImporter.normalize)
     }
 
     private func save() {
