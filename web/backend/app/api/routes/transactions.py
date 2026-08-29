@@ -96,8 +96,13 @@ async def list_transactions(
         stmt = stmt.where(Transaction.account_id == account_id)
         count_stmt = count_stmt.where(Transaction.account_id == account_id)
     if category_id is not None:
-        stmt = stmt.where(Transaction.category_id == category_id)
-        count_stmt = count_stmt.where(Transaction.category_id == category_id)
+        category = await session.get(Category, category_id)
+        category_ids = [category_id]
+        if category is not None and category.parent_id is None:
+            child_ids = (await session.execute(select(Category.id).where(Category.parent_id == category_id))).scalars().all()
+            category_ids.extend(child_ids)
+        stmt = stmt.where(Transaction.category_id.in_(category_ids))
+        count_stmt = count_stmt.where(Transaction.category_id.in_(category_ids))
     if tag_id is not None:
         stmt = stmt.where(Transaction.tags.any(Tag.id == tag_id))
         count_stmt = count_stmt.where(Transaction.tags.any(Tag.id == tag_id))
