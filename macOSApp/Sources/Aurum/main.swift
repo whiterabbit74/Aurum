@@ -16,7 +16,7 @@ struct AurumApp: App {
             precondition(JSONImporter.records(from: nested).count == 1)
             precondition(JSONImporter.normalize(["date": "2026-01-03", "amount": 500, "type": "credit_card_payment"]) == nil)
             let full: [String: Any] = ["id": "bank-1", "date": "2026-01-04", "posted_at": "2026-01-04T18:30:00Z", "amount": 27.41, "currency": "USD", "direction": "debit", "merchant": "ARCO", "description": "ARCO 15531 SAN PABLO", "institution": "Citi", "last4": "6832", "category": ["primary": "transportation", "detailed": "transportation_fuel"], "pending": false, "location": ["city": "Richmond", "state": "CA"]]
-            let fullItem = try! JSONImporter.normalize(full)!
+            let fullItem = JSONImporter.normalize(full)!
             let stored = try! JSONEncoder().encode(fullItem)
             let restored = try! JSONDecoder().decode(TransactionItem.self, from: stored)
             precondition(restored.externalID == "bank-1" && restored.merchant == "ARCO" && restored.currency == "USD" && restored.categoryDetailed == "transportation_fuel" && restored.location?.city == "Richmond" && restored.sourceJSON != nil)
