@@ -51,3 +51,8 @@ pgdata/
 
 # Other
 UPDATES.md
+
+# Native macOS build output
+.build/
+*.app/
+build_macos.log
