@@ -28,6 +28,8 @@ def api(path: str, method: str = "GET", payload: object | None = None) -> object
     request.add_header("User-Agent", "Aurum-deploy-import/1.0")
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
+            if response.status == 204:
+                return None
             return json.load(response)
     except urllib.error.HTTPError as error:
         detail = error.read().decode(errors="replace")
