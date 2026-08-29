@@ -71,15 +71,21 @@ struct ContentView: View {
     private let navigation = [
         ("Dashboard", "rectangle.grid.2x2"),
         ("Net Worth", "chart.line.uptrend.xyaxis"),
+        ("Cash Flow", "arrow.up.arrow.down"),
         ("Transactions", "arrow.left.arrow.right"),
         ("Accounts", "building.columns"),
+        ("Categories", "square.grid.2x2"),
         ("Budgets", "target"),
         ("Goals", "flag"),
         ("Reports", "chart.bar.xaxis"),
+        ("Advice", "lightbulb"),
+        ("ROI Calculator", "percent"),
+        ("Recurring", "arrow.clockwise"),
+        ("Import", "square.and.arrow.down"),
     ]
 
     var body: some View {
-        NavigationSplitView {
+        HSplitView {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     LogoMark()
@@ -116,21 +122,23 @@ struct ContentView: View {
                 }
                 .padding(16)
             }
-            .navigationSplitViewColumnWidth(min: 210, ideal: 230)
-        } detail: {
-            Group {
-                if selection == "Dashboard" {
-                    DashboardView(theme: $theme, store: store)
-                } else if selection == "Transactions" {
-                    TransactionsView(store: store)
-                } else {
-                    WorkspaceView(title: selection, store: store)
-                }
-            }
-            .background(Color.surface0)
-            .preferredColorScheme(theme.colorScheme)
+            .frame(minWidth: 210, idealWidth: 230, maxWidth: 280)
+
+            pageView
+                .frame(minWidth: 680, maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.surface0)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .preferredColorScheme(theme.colorScheme)
+    }
+
+    @ViewBuilder private var pageView: some View {
+        switch selection {
+        case "Dashboard": DashboardView(theme: $theme, store: store)
+        case "Transactions": TransactionsView(store: store)
+        case "Import": ImportView(store: store)
+        default: WorkspaceView(title: selection, store: store)
+        }
     }
 }
 
@@ -211,7 +219,8 @@ struct TransactionsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Transactions").font(.system(size: 28, weight: .semibold, design: .rounded))
@@ -259,10 +268,11 @@ struct TransactionsView: View {
                     }
                 }
             }
-            if let importMessage { Text(importMessage).font(.caption).foregroundStyle(.secondary) }
+                if let importMessage { Text(importMessage).font(.caption).foregroundStyle(.secondary) }
+            }
+            .padding(30)
+            .frame(maxWidth: 1180, alignment: .topLeading)
         }
-        .padding(30)
-        .frame(maxWidth: 1180, maxHeight: .infinity, alignment: .topLeading)
         .sheet(isPresented: $showingAdd) { AddTransactionView(store: store) }
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json, .commaSeparatedText, .plainText]) { result in
             switch result {
@@ -272,6 +282,54 @@ struct TransactionsView: View {
                     importMessage = "Imported \(imported) transaction\(imported == 1 ? "" : "s") from \(url.lastPathComponent)."
                 } catch { importMessage = "Import failed: \(error.localizedDescription)" }
             case .failure(let error): importMessage = "Import cancelled or failed: \(error.localizedDescription)"
+            }
+        }
+    }
+}
+
+struct ImportView: View {
+    @ObservedObject var store: FinanceStore
+    @State private var showingImporter = false
+    @State private var message: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("Import").font(.system(size: 28, weight: .semibold, design: .rounded))
+                Text("Load transactions from a bank CSV or JSON export.").foregroundStyle(.secondary)
+                Card {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Label("Supported JSON", systemImage: "curlybraces")
+                            .font(.headline)
+                        Text("Arrays, a transactions object, accounts with nested transactions, and canonical bank exports. Required fields are date and amount; all other fields are preserved.")
+                            .foregroundStyle(.secondary)
+                        Button { showingImporter = true } label: {
+                            Label("Choose CSV or JSON", systemImage: "folder")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+                    }
+                }
+                Card {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Current data").font(.headline)
+                        Text("\(store.transactions.count) transactions stored locally")
+                        Text("Imported records retain the original JSON in sourceJSON for future fields.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(30)
+            .frame(maxWidth: 900, alignment: .topLeading)
+        }
+        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json, .commaSeparatedText, .plainText]) { result in
+            switch result {
+            case .success(let url):
+                do {
+                    let count = try url.pathExtension.lowercased() == "json" ? store.importJSON(from: url) : store.importCSV(from: url)
+                    message = "Imported \(count) transaction\(count == 1 ? "" : "s")."
+                } catch { message = "Import failed: \(error.localizedDescription)" }
+            case .failure(let error): message = error.localizedDescription
             }
         }
     }
