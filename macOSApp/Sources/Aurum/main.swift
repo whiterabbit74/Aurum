@@ -428,7 +428,7 @@ struct WorkspaceView: View {
         case "Advice":
             if let largest = store.categoryTotals.first { VStack(alignment: .leading, spacing: 12) { AdviceCard(icon: "chart.line.downtrend.xyaxis", title: "Largest expense: \(largest.name)", message: "This category accounts for \(money(largest.amount)) of loaded expenses."); AdviceCard(icon: "percent", title: "Savings rate", message: "Current loaded cash flow leaves a savings rate of \(store.savingsRate.formatted(.percent.precision(.fractionLength(1)))).") } } else { EmptyWorkspaceCard(title: "Advice will use your data", message: "Load transactions to generate signals.") }
         case "Recurring":
-            Card { VStack(alignment: .leading, spacing: 0) { Text("Recurring transactions").font(.headline).padding(.bottom, 10); ForEach(store.recurring, id: \.id) { row in PageRow(label: row.description, value: money(row.amountValue), detail: row.isDue ? "Due now · \(row.frequency)" : "\(row.frequency) · next \(row.nextDue)", progress: nil, color: .purple) }; if store.recurring.isEmpty { Text("No recurring transactions configured on the server yet.").foregroundStyle(.secondary) } } }
+            RecurringView(store: store)
         case "ROI Calculator": ROIView()
         case "Settings": Card { VStack(alignment: .leading, spacing: 14) { Label("Remote PostgreSQL", systemImage: "server.rack").font(.headline); Text("Transactions are loaded from and saved to the configured Aurum FastAPI server. The API password is kept in the macOS Keychain.").foregroundStyle(.secondary); HStack { Text(store.connectionStatus).font(.caption).foregroundStyle(.secondary); Spacer(); Button("Refresh connection") { Task { await store.refreshRemote() } }.buttonStyle(.bordered) }; Label("Import formats", systemImage: "doc.badge.gearshape").font(.headline); Text("CSV and normalized JSON exports are supported. Unknown JSON fields are retained by the server importer.").foregroundStyle(.secondary) } }
         default: EmptyView()
@@ -531,6 +531,53 @@ struct BudgetsView: View {
         .sheet(isPresented: $showingAdd) { AddBudgetView(store: store) }
     }
     private func money(_ value: Double) -> String { value.formatted(.currency(code: "USD")) }
+}
+
+struct RecurringView: View {
+    @ObservedObject var store: FinanceStore
+    @State private var showingAdd = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack { Text("Recurring transactions").font(.headline); Spacer(); Button("Add recurring") { showingAdd = true }.buttonStyle(.borderedProminent) }
+            ForEach(store.recurring, id: \.id) { row in PageRow(label: row.description, value: money(row.amountValue), detail: row.isDue ? "Due now · \(row.frequency)" : "\(row.frequency) · next \(row.nextDue)", progress: nil, color: .purple) }
+            if store.recurring.isEmpty { Text("No recurring transactions configured on the server yet.").foregroundStyle(.secondary) }
+        }
+        .padding(18)
+        .background(Color.surface1, in: RoundedRectangle(cornerRadius: 14))
+        .sheet(isPresented: $showingAdd) { AddRecurringView(store: store) }
+    }
+    private func money(_ value: Double) -> String { value.formatted(.currency(code: "USD")) }
+}
+
+struct AddRecurringView: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var store: FinanceStore
+    @State private var type: TransactionType = .expense
+    @State private var amount = ""
+    @State private var description = ""
+    @State private var account = ""
+    @State private var frequency = "monthly"
+    @State private var anchorDate = Date()
+    @State private var error: String?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("New recurring transaction").font(.title2.weight(.semibold))
+            Picker("Type", selection: $type) { Text("Expense").tag(TransactionType.expense); Text("Income").tag(TransactionType.income) }.pickerStyle(.segmented)
+            TextField("Description", text: $description).textFieldStyle(.roundedBorder)
+            TextField("Amount", text: $amount).textFieldStyle(.roundedBorder)
+            Picker("Account", selection: $account) { ForEach(store.accounts, id: \.self) { Text($0).tag($0) } }
+            Picker("Frequency", selection: $frequency) { Text("Weekly").tag("weekly"); Text("Monthly").tag("monthly"); Text("Yearly").tag("yearly") }
+            DatePicker("Anchor date", selection: $anchorDate, displayedComponents: .date)
+            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+            HStack { Spacer(); Button("Cancel") { dismiss() }; Button("Create") { create() }.buttonStyle(.borderedProminent) }
+        }
+        .padding(24).frame(width: 430)
+        .onAppear { if account.isEmpty { account = store.accounts.first ?? "" } }
+    }
+    private func create() {
+        guard let value = Double(amount.replacingOccurrences(of: ",", with: ".")), value > 0, !description.trimmingCharacters(in: .whitespaces).isEmpty, !account.isEmpty else { error = "Enter a description, positive amount and account."; return }
+        Task { await store.addRecurring(type: type, amount: value, description: description, account: account, frequency: frequency, anchorDate: anchorDate); dismiss() }
+    }
 }
 
 struct AddBudgetView: View {
@@ -672,6 +719,7 @@ struct RemoteBudgetStatus: Decodable { let budgetID: Int; let categoryName: Stri
 struct RemoteBudgetStatusResponse: Decodable { let items: [RemoteBudgetStatus] }
 struct RemoteBudgetPayload: Encodable, Sendable { let categoryID: Int; let monthlyLimit: String; private enum CodingKeys: String, CodingKey { case categoryID = "category_id", monthlyLimit = "monthly_limit" } }
 struct RemoteBudgetRead: Decodable { let id: Int }
+struct RemoteRecurringPayload: Encodable, Sendable { let accountID: Int; let categoryID: Int?; let transferAccountID: Int?; let type: TransactionType; let amount: String; let description: String; let frequency: String; let anchorDate: String; private enum CodingKeys: String, CodingKey { case accountID = "account_id", categoryID = "category_id", transferAccountID = "transfer_account_id", type, amount, description, frequency, anchorDate = "anchor_date" } }
 struct RemoteGoal: Decodable { let id: Int; let name: String; let targetAmount: String; let currentAmount: String; let remaining: String; let percent: Double; var target: Double { Double(targetAmount) ?? 0 }; var current: Double { Double(currentAmount) ?? 0 }; var remainingValue: Double { Double(remaining) ?? 0 }; private enum CodingKeys: String, CodingKey { case id, name, targetAmount = "target_amount", currentAmount = "current_amount", remaining, percent } }
 struct RemoteRecurring: Decodable { let id: Int; let description: String; let amount: String; let frequency: String; let nextDueDate: String; let isDue: Bool; var amountValue: Double { Double(amount) ?? 0 }; var nextDue: String { String(nextDueDate.prefix(10)) }; private enum CodingKeys: String, CodingKey { case id, description, amount, frequency, nextDueDate = "next_due_date", isDue = "is_due" } }
 struct RemoteCreatePayload: Encodable, Sendable {
@@ -754,6 +802,12 @@ struct RemoteAPIClient {
     func createBudget(categoryID: Int, limit: Double) async throws {
         let body = try JSONEncoder().encode(RemoteBudgetPayload(categoryID: categoryID, monthlyLimit: String(format: "%.2f", limit)))
         let _: RemoteBudgetRead = try await request("budgets", method: "POST", body: body)
+    }
+
+    func createRecurring(accountID: Int, type: TransactionType, amount: Double, description: String, frequency: String, anchorDate: String) async throws {
+        let payload = RemoteRecurringPayload(accountID: accountID, categoryID: nil, transferAccountID: nil, type: type, amount: String(format: "%.2f", amount), description: description, frequency: frequency, anchorDate: anchorDate)
+        let body = try JSONEncoder().encode(payload)
+        let _: RemoteRecurring = try await request("recurring", method: "POST", body: body)
     }
 
     func create(accountID: Int, type: TransactionType, amount: Double, description: String, date: String) async throws {
@@ -859,6 +913,12 @@ struct RemoteAPIClient {
     func addBudget(categoryID: Int, limit: Double) async {
         guard let client = remoteClient else { return }
         do { try await client.createBudget(categoryID: categoryID, limit: limit); budgets = (try? await client.budgetStatus()) ?? budgets }
+        catch { connectionStatus = "Server unavailable — local data" }
+    }
+
+    func addRecurring(type: TransactionType, amount: Double, description: String, account: String, frequency: String, anchorDate: Date) async {
+        guard let client = remoteClient, let accountID = remoteAccountIDs[account] else { return }
+        do { try await client.createRecurring(accountID: accountID, type: type, amount: amount, description: description, frequency: frequency, anchorDate: Self.isoDate.string(from: anchorDate)); recurring = (try? await client.recurring()) ?? recurring }
         catch { connectionStatus = "Server unavailable — local data" }
     }
 
