@@ -186,11 +186,11 @@ struct DashboardView: View {
                     Card {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack {
-                                Text("Cumulative cash flow").font(.headline)
+                                Text("Capital").font(.headline)
                                 Spacer()
-                                Text("Loaded history").font(.caption).foregroundStyle(.secondary)
+                                Text("Estimated from account balances").font(.caption).foregroundStyle(.secondary)
                             }
-                            NetWorthChart(values: store.cumulativeCashFlow)
+                            NetWorthChart(values: store.capitalHistory)
                                 .frame(height: 260)
                         }
                     }
@@ -985,6 +985,13 @@ struct RemoteAPIClient {
             return (row.month + "-01", total)
         }
     }
+    var capitalHistory: [(date: String, value: Double)] {
+        let openingCapital = totalAccountBalance - netCashFlow
+        var history = cumulativeCashFlow.map { ($0.date, openingCapital + $0.value) }
+        let today = Self.isoDate.string(from: Date())
+        if history.last?.0 != today { history.append((today, totalAccountBalance)) }
+        return history
+    }
     func categoryShare(_ amount: Double) -> Double { totalExpenses > 0 ? amount / totalExpenses : 0 }
     var totalAccountBalance: Double { accounts.reduce(0) { $0 + balance(for: $1) } }
     func balance(for account: String) -> Double { remoteAccountBalances[account] ?? transactions.filter { $0.account == account }.reduce(0) { $0 + $1.signedAmount } }
@@ -1218,8 +1225,11 @@ struct NetWorthChart: View {
     let values: [(date: String, value: Double)]
     @StateObject private var controller = ChartController()
 
+    private var dataSignature: String { values.map { "\($0.date):\($0.value)" }.joined(separator: "|") }
+
     var body: some View {
         NativeChart(controller: controller)
+            .id(dataSignature)
             .task {
                 let series = controller.chart.addSeries(LineSeries.self, options: LineSeriesOptions())
                 let chartValues = values.isEmpty ? [("2000-01-01", 0)] : values
