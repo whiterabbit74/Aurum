@@ -8,6 +8,16 @@ struct AurumApp: App {
     @AppStorage("aurum.theme") private var theme = Theme.system.rawValue
 
     init() {
+        if let index = CommandLine.arguments.firstIndex(of: "--import-path"), index + 1 < CommandLine.arguments.count {
+            let path = CommandLine.arguments[index + 1]
+            let store = FinanceStore()
+            let files = (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: path), includingPropertiesForKeys: nil))?.filter { ["json", "csv"].contains($0.pathExtension.lowercased()) } ?? []
+            let imported = files.reduce(0) { total, file in
+                total + ((try? file.pathExtension.lowercased() == "json" ? store.importJSON(from: file) : store.importCSV(from: file)) ?? 0)
+            }
+            print("Imported \(imported) transactions from \(files.count) files")
+            Foundation.exit(EXIT_SUCCESS)
+        }
         if CommandLine.arguments.contains("--self-test") {
             let records = JSONImporter.records(from: [["transaction_date": "2026-01-01", "transaction_amount": -12.5, "merchant_name": "Market"]])
             let normalized = records.compactMap(JSONImporter.normalize)
@@ -348,6 +358,8 @@ struct TransactionItem: Identifiable, Codable {
     let description: String
     let account: String
     let date: String
+    let accountID: String?
+    let accountType: String?
     let externalID: String?
     let postedAt: String?
     let currency: String?
@@ -363,11 +375,13 @@ struct TransactionItem: Identifiable, Codable {
     var signedAmount: Double { type == .income ? amount : -amount }
 
     init(id: UUID, type: TransactionType, amount: Double, description: String, account: String, date: String,
+         accountID: String? = nil, accountType: String? = nil,
          externalID: String? = nil, postedAt: String? = nil, currency: String? = nil, merchant: String? = nil,
          direction: String? = nil, institution: String? = nil, last4: String? = nil,
          categoryPrimary: String? = nil, categoryDetailed: String? = nil, pending: Bool? = nil,
          location: LocationInfo? = nil, sourceJSON: String? = nil) {
         self.id = id; self.type = type; self.amount = amount; self.description = description; self.account = account; self.date = date
+        self.accountID = accountID; self.accountType = accountType
         self.externalID = externalID; self.postedAt = postedAt; self.currency = currency; self.merchant = merchant
         self.direction = direction; self.institution = institution; self.last4 = last4
         self.categoryPrimary = categoryPrimary; self.categoryDetailed = categoryDetailed; self.pending = pending
@@ -375,7 +389,7 @@ struct TransactionItem: Identifiable, Codable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, type, amount, description, account, date, externalID, postedAt, currency, merchant, direction
+        case id, type, amount, description, account, date, accountID, accountType, externalID, postedAt, currency, merchant, direction
         case institution, last4, categoryPrimary, categoryDetailed, pending, location, sourceJSON
     }
 
@@ -387,6 +401,8 @@ struct TransactionItem: Identifiable, Codable {
         description = try values.decodeIfPresent(String.self, forKey: .description) ?? "Imported transaction"
         account = try values.decodeIfPresent(String.self, forKey: .account) ?? "Imported"
         date = try values.decodeIfPresent(String.self, forKey: .date) ?? ""
+        accountID = try values.decodeIfPresent(String.self, forKey: .accountID)
+        accountType = try values.decodeIfPresent(String.self, forKey: .accountType)
         externalID = try values.decodeIfPresent(String.self, forKey: .externalID)
         postedAt = try values.decodeIfPresent(String.self, forKey: .postedAt)
         currency = try values.decodeIfPresent(String.self, forKey: .currency)
@@ -494,9 +510,11 @@ enum JSONImporter {
 
     static func normalize(_ record: Record) -> TransactionItem? {
         guard let rawDate = value(record, keys: ["date", "transaction_date", "posted_date", "posting_date", "authorized_date", "datetime", "posted_datetime", "timestamp"]),
-              let amount = number(value(record, keys: ["amount", "transaction_amount", "value", "total"])) else { return nil }
+              let amount = number(value(record, keys: ["normalized_amount", "amount", "transaction_amount", "value", "total"])) else { return nil }
         let rawType = string(value(record, keys: ["direction", "type"]))?.lowercased()
-        if rawType == "credit_card_payment" || rawType == "card_payment" { return nil }
+        let detailedCategory = string(value(record, keys: ["personal_finance_category_detailed"]))?.lowercased()
+        let name = string(value(record, keys: ["name", "merchant_name"]))?.lowercased() ?? ""
+        if rawType == "credit_card_payment" || rawType == "card_payment" || detailedCategory == "transfers_credit_card_payment" || name.contains("credit card payment") { return nil }
         let income = ["credit", "income", "refund", "inflow", "deposit"].contains(rawType) || (rawType == nil && amount < 0)
         let accountObject = record["account"] as? Record
         let categoryObject = record["category"] as? Record ?? record["personal_finance_category"] as? Record
@@ -510,10 +528,12 @@ enum JSONImporter {
         let sourceJSON = (try? JSONSerialization.data(withJSONObject: record)).flatMap { String(data: $0, encoding: .utf8) }
         let location = locationObject.map {
             LocationInfo(address: string(value($0, keys: ["address"])), city: string(value($0, keys: ["city"])), state: string(value($0, keys: ["state"])), postalCode: string(value($0, keys: ["postal_code", "postalCode"])), country: string(value($0, keys: ["country"])))
-        }
+        } ?? ((record["location_address"] != nil || record["location_city"] != nil) ? LocationInfo(address: string(record["location_address"]), city: string(record["location_city"]), state: string(record["location_region"]), postalCode: string(record["location_postal_code"]), country: string(record["location_country"])) : nil)
         return TransactionItem(
             id: UUID(), type: income ? .income : .expense, amount: abs(amount), description: description,
             account: account, date: String(string(rawDate) ?? "").prefix(10).description,
+            accountID: string(value(record, keys: ["account_id"])) ?? accountObject.flatMap { string(value($0, keys: ["id"])) },
+            accountType: string(value(record, keys: ["account_type"])) ?? accountObject.flatMap { string(value($0, keys: ["type"])) },
             externalID: string(value(record, keys: ["id", "transaction_id", "transactionId", "external_id", "reference", "reference_number"])),
             postedAt: string(value(record, keys: ["posted_at", "posted_datetime", "posting_date"])),
             currency: string(value(record, keys: ["currency", "currency_code", "iso_currency_code"])) ?? accountObject.flatMap { string(value($0, keys: ["currency"])) },
@@ -522,7 +542,7 @@ enum JSONImporter {
             institution: string(value(record, keys: ["bank", "institution", "institution_name", "provider"])) ?? accountObject.flatMap { string(value($0, keys: ["institution", "bank"])) },
             last4: string(value(record, keys: ["last4", "last_4", "mask", "account_mask", "card_last4"])) ?? accountObject.flatMap { string(value($0, keys: ["last4", "last_4"])) },
             categoryPrimary: string(value(categoryObject ?? [:], keys: ["primary", "personal_finance_category_primary", "name"])) ?? string(value(record, keys: ["category_name", "personal_finance_category_primary"])),
-            categoryDetailed: string(value(categoryObject ?? [:], keys: ["detailed", "personal_finance_category_detailed"])),
+            categoryDetailed: string(value(categoryObject ?? [:], keys: ["detailed", "personal_finance_category_detailed"])) ?? detailedCategory,
             pending: (value(record, keys: ["pending"]) as? NSNumber)?.boolValue,
             location: location,
             sourceJSON: sourceJSON
