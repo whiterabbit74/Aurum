@@ -46,6 +46,7 @@ export function TransactionsPage() {
   const [month, setMonth] = useState(() => parseMonthParam(searchParams.get("month"), now.getMonth() + 1));
   const [type, setType] = useState<TransactionType | "">("");
   const [categoryId, setCategoryId] = useState<string>(() => searchParams.get("category_id") ?? "");
+  const [categoryParentId, setCategoryParentId] = useState<string>("");
   const [accountId] = useState<string>(() => searchParams.get("account_id") ?? "");
   const [tagId, setTagId] = useState<string>("");
   const [sort, setSort] = useState<TransactionSort>("date_desc");
@@ -92,6 +93,13 @@ export function TransactionsPage() {
     page,
     page_size: pageSize,
   });
+
+  useEffect(() => {
+    if (!categories || !categoryId) return;
+    const selected = categories.find((category) => String(category.id) === categoryId);
+    if (!selected) return;
+    setCategoryParentId(String(selected.parent_id ?? selected.id));
+  }, [categories, categoryId]);
   const deleteTransaction = useDeleteTransaction();
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
@@ -202,20 +210,39 @@ export function TransactionsPage() {
           <option value="transfer">{t("transactions.transfer")}</option>
         </Select>
         <Select
-          value={categoryId}
+          value={categoryParentId}
           onChange={(event) => {
+            setCategoryParentId(event.target.value);
             setCategoryId(event.target.value);
             setPage(1);
           }}
           className="sm:w-56"
         >
           <option value="">{t("transactions.allCategories")}</option>
-          {categories?.map((category) => (
+          {categories?.filter((category) => category.parent_id === null).map((category) => (
             <option key={category.id} value={category.id}>
               {translateCategoryName(category.name)}
             </option>
           ))}
         </Select>
+        {categoryParentId && (
+          <Select
+            value={categoryId !== categoryParentId ? categoryId : ""}
+            onChange={(event) => {
+              setCategoryId(event.target.value || categoryParentId);
+              setPage(1);
+            }}
+            className="sm:w-56"
+            aria-label="Подкатегория"
+          >
+            <option value="">Все подкатегории</option>
+            {categories?.filter((category) => String(category.parent_id) === categoryParentId).map((category) => (
+              <option key={category.id} value={category.id}>
+                {translateCategoryName(category.name)}
+              </option>
+            ))}
+          </Select>
+        )}
         {tags && tags.length > 0 && (
           <Select
             value={tagId}
