@@ -223,6 +223,7 @@ struct TransactionsView: View {
     @State private var showingImporter = false
     @State private var search = ""
     @State private var categoryFilter: String?
+    @State private var subcategoryFilter: String?
     @State private var accountFilter: String?
     @State private var filterType: TransactionType? = nil
     @State private var page = 1
@@ -234,13 +235,32 @@ struct TransactionsView: View {
         self.initialCategory = initialCategory
         self.initialAccount = initialAccount
         _categoryFilter = State(initialValue: initialCategory)
+        _subcategoryFilter = State(initialValue: nil)
         _accountFilter = State(initialValue: initialAccount)
+    }
+
+    private var topLevelCategories: [RemoteCategory] {
+        store.categories
+            .filter { $0.parentID == nil }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private var selectedCategoryID: Int? {
+        topLevelCategories.first { $0.name == categoryFilter }?.id
+    }
+
+    private var subcategories: [RemoteCategory] {
+        guard let selectedCategoryID else { return [] }
+        return store.categories
+            .filter { $0.parentID == selectedCategoryID }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     private var filtered: [TransactionItem] {
         let items = store.transactions.filter { item in
             (filterType == nil || item.type == filterType) &&
             (categoryFilter == nil || (store.categoryParents[item.categoryPrimary ?? ""] ?? item.categoryPrimary) == categoryFilter) &&
+            (subcategoryFilter == nil || item.categoryPrimary == subcategoryFilter) &&
             (accountFilter == nil || item.account == accountFilter) &&
             (search.isEmpty || item.description.localizedCaseInsensitiveContains(search) || item.account.localizedCaseInsensitiveContains(search))
         }
@@ -281,9 +301,16 @@ struct TransactionsView: View {
                 .frame(maxWidth: 430)
                 Picker("Category", selection: $categoryFilter) {
                     Text("All categories").tag(nil as String?)
-                    ForEach(store.categoryTotals, id: \.name) { row in Text(row.name).tag(Optional(row.name)) }
+                    ForEach(topLevelCategories, id: \.id) { category in Text(category.name).tag(Optional(category.name)) }
                 }
                 .frame(width: 170)
+                if !subcategories.isEmpty {
+                    Picker("Subcategory", selection: $subcategoryFilter) {
+                        Text("All subcategories").tag(nil as String?)
+                        ForEach(subcategories, id: \.id) { category in Text(category.name).tag(Optional(category.name)) }
+                    }
+                    .frame(width: 190)
+                }
                 Picker("Account", selection: $accountFilter) {
                     Text("All accounts").tag(nil as String?)
                     ForEach(store.accounts, id: \.self) { account in Text(account).tag(Optional(account)) }
@@ -302,7 +329,8 @@ struct TransactionsView: View {
             }
             .onChange(of: search) { _, _ in page = 1 }
             .onChange(of: filterType) { _, _ in page = 1 }
-            .onChange(of: categoryFilter) { _, _ in page = 1 }
+            .onChange(of: categoryFilter) { _, _ in subcategoryFilter = nil; page = 1 }
+            .onChange(of: subcategoryFilter) { _, _ in page = 1 }
             .onChange(of: accountFilter) { _, _ in page = 1 }
             .onChange(of: pageSize) { _, _ in page = 1 }
 
