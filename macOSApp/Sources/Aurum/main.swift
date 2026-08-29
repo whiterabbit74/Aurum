@@ -498,7 +498,7 @@ struct TransactionItem: Identifiable, Codable {
     let location: LocationInfo?
     let sourceJSON: String?
     let serverID: Int?
-    var signedAmount: Double { type == .income ? amount : -amount }
+    var signedAmount: Double { type == .income ? amount : (type == .transfer ? 0 : -amount) }
 
     init(id: UUID, type: TransactionType, amount: Double, description: String, account: String, date: String,
          accountID: String? = nil, accountType: String? = nil,
@@ -566,7 +566,13 @@ struct RemoteTransaction: Decodable {
     let date: String
 }
 
-struct RemoteTransactionPage: Decodable { let items: [RemoteTransaction]; let total: Int; let page: Int; let pageSize: Int }
+struct RemoteTransactionPage: Decodable {
+    let items: [RemoteTransaction]
+    let total: Int
+    let page: Int
+    let pageSize: Int
+    private enum CodingKeys: String, CodingKey { case items, total, page, pageSize = "page_size" }
+}
 
 enum KeychainPassword {
     private static let service = "com.rdsinteractive.aurum.remote-api"
