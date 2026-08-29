@@ -79,6 +79,13 @@ export function TransactionsPage() {
   const { data: categories } = useCategories();
   const { data: tags } = useTags();
   const { data: years } = useTransactionYears();
+  const categoryGroups = [
+    { kind: "expense" as const, label: "Расходы" },
+    { kind: "income" as const, label: "Доходы" },
+  ].map((group) => ({
+    ...group,
+    categories: (categories ?? []).filter((category) => category.kind === group.kind && category.parent_id === null),
+  })).filter((group) => group.categories.length > 0);
   const { data, isLoading, isError } = useTransactions({
     // A search looks for a purchase from an unknown month, so it must span
     // every period instead of being boxed into the currently selected one.
@@ -200,6 +207,8 @@ export function TransactionsPage() {
           value={type}
           onChange={(event) => {
             setType(event.target.value as TransactionType | "");
+            setCategoryParentId("");
+            setCategoryId("");
             setPage(1);
           }}
           className="sm:w-48"
@@ -219,10 +228,14 @@ export function TransactionsPage() {
           className="sm:w-56"
         >
           <option value="">{t("transactions.allCategories")}</option>
-          {categories?.filter((category) => category.parent_id === null).map((category) => (
-            <option key={category.id} value={category.id}>
-              {translateCategoryName(category.name)}
-            </option>
+          {categoryGroups.map((group) => (
+            <optgroup key={group.kind} label={group.label}>
+              {group.categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {translateCategoryName(category.name)}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </Select>
         {categoryParentId && (
