@@ -2,12 +2,13 @@
 set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+PACKAGE_PATH="${PACKAGE_PATH:-$SCRIPT_DIR/macOSApp}"
 APP_NAME="${APP_NAME:-Aurum}"
 BUNDLE_ID="${BUNDLE_ID:-com.rdsinteractive.aurum}"
 TEAM_ID="${TEAM_ID:-6QSB7UUV7B}"
 SIGN_IDENTITY="${SIGN_IDENTITY:-Apple Development: DMITRII RYBALKA (8U6N4X7SJ6)}"
 CONFIGURATION="${CONFIGURATION:-release}"
-DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$SCRIPT_DIR/.build}"
+DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$SCRIPT_DIR/.build-macos}"
 APP_PATH="$SCRIPT_DIR/$APP_NAME.app"
 LOG_FILE="${LOG_FILE:-$SCRIPT_DIR/build_macos.log}"
 BUILD_JOBS="${BUILD_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 8)}"
@@ -41,7 +42,7 @@ export PATH="$DEVELOPER_DIR/usr/bin:$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoo
 for command_name in swift codesign codesign_allocate plutil; do require_cmd "$command_name"; done
 
 log "Building $APP_NAME ($BUNDLE_ID)"
-swift build -c "$CONFIGURATION" --jobs "$BUILD_JOBS" --build-path "$DERIVED_DATA_PATH"
+swift build --package-path "$PACKAGE_PATH" -c "$CONFIGURATION" --jobs "$BUILD_JOBS" --build-path "$DERIVED_DATA_PATH"
 
 EXECUTABLE="$DERIVED_DATA_PATH/$CONFIGURATION/$APP_NAME"
 [[ -x "$EXECUTABLE" ]] || fail "Built executable not found: $EXECUTABLE"

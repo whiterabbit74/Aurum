@@ -60,5 +60,6 @@ UPDATES.md
 .build/
 *.app/
 build_macos.log
-deploy/*.log
+**/deploy/*.log
+.build-*/
 deploy/.env*

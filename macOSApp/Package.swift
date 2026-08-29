@@ -14,7 +14,7 @@ let package = Package(
             dependencies: [
                 .product(name: "LightweightChartsNative", package: "swift_tradingview")
             ],
-            path: "macOSApp/Sources/Aurum"
+            path: "Sources/Aurum"
         )
     ]
 )
