@@ -82,7 +82,7 @@ export function TransactionsPage() {
   const categoryGroups = [
     { kind: "expense" as const, label: "Расходы" },
     { kind: "income" as const, label: "Доходы" },
-  ].map((group) => ({
+  ].filter((group) => !type || group.kind === type).map((group) => ({
     ...group,
     categories: (categories ?? []).filter((category) => category.kind === group.kind && category.parent_id === null),
   })).filter((group) => group.categories.length > 0);
@@ -204,6 +204,7 @@ export function TransactionsPage() {
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <Select
+          aria-label="Тип операции"
           value={type}
           onChange={(event) => {
             setType(event.target.value as TransactionType | "");
@@ -219,6 +220,7 @@ export function TransactionsPage() {
           <option value="transfer">{t("transactions.transfer")}</option>
         </Select>
         <Select
+          aria-label="Основная категория"
           value={categoryParentId}
           onChange={(event) => {
             setCategoryParentId(event.target.value);
