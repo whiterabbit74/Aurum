@@ -16,7 +16,8 @@ import { useTranslation } from "@/lib/i18n";
 import { translateCategoryName } from "@/lib/categoryLabels";
 import type { Transaction, TransactionType } from "@/types";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE_KEY = "aurum:transactions-page-size";
+const PAGE_SIZE_OPTIONS = [20, 50, 100, 200] as const;
 
 /** Parses a query-param month, falling back to `fallback` for anything
  * missing or out of range (e.g. a hand-edited URL). Must check `value`
@@ -48,6 +49,14 @@ export function TransactionsPage() {
   const [tagId, setTagId] = useState<string>("");
   const [sort, setSort] = useState<TransactionSort>("date_desc");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(() => {
+    const stored = Number(localStorage.getItem(PAGE_SIZE_KEY));
+    return PAGE_SIZE_OPTIONS.includes(stored as (typeof PAGE_SIZE_OPTIONS)[number]) ? stored : 20;
+  });
+
+  useEffect(() => {
+    localStorage.setItem(PAGE_SIZE_KEY, String(pageSize));
+  }, [pageSize]);
 
   // Raw text follows every keystroke; the debounced value is what actually
   // drives the query, so we're not refetching on every character typed.
@@ -79,11 +88,11 @@ export function TransactionsPage() {
     tag_id: tagId ? Number(tagId) : undefined,
     sort,
     page,
-    page_size: PAGE_SIZE,
+    page_size: pageSize,
   });
   const deleteTransaction = useDeleteTransaction();
 
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
 
   function openCreateModal() {
     setEditingTransaction(null);
@@ -233,6 +242,19 @@ export function TransactionsPage() {
           <option value="date_desc">{t("transactions.sortDateDesc")}</option>
           <option value="amount_desc">{t("transactions.sortAmountDesc")}</option>
           <option value="amount_asc">{t("transactions.sortAmountAsc")}</option>
+        </Select>
+        <Select
+          value={pageSize}
+          onChange={(event) => {
+            setPageSize(Number(event.target.value));
+            setPage(1);
+          }}
+          className="sm:w-40"
+          aria-label={t("transactions.rowsPerPage")}
+        >
+          {PAGE_SIZE_OPTIONS.map((size) => (
+            <option key={size} value={size}>{size} / {t("transactions.rows")}</option>
+          ))}
         </Select>
       </div>
 
