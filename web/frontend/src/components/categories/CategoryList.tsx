@@ -1,4 +1,5 @@
 import { Pencil, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { translateCategoryName } from "@/lib/categoryLabels";
 import { getCategoryIcon } from "@/lib/icons";
 import { useTranslation } from "@/lib/i18n";
@@ -29,14 +30,14 @@ function CategoryRow({ category, indented, onEdit, onDelete }: RowProps) {
       >
         <Icon size={15} />
       </span>
-      <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm font-medium text-text-primary">
+      <Link to={`/transactions?category_id=${category.id}`} className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm font-medium text-text-primary hover:text-series-1 hover:underline">
         <span className="truncate">{translateCategoryName(category.name)}</span>
         {category.is_default && (
           <span className="shrink-0 rounded bg-surface-2 px-1 py-0.5 text-[10px] leading-none text-text-muted">
             {t("category.defaultBadge")}
           </span>
         )}
-      </span>
+      </Link>
       <span className="flex shrink-0 gap-1">
         <button
           type="button"
