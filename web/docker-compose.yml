@@ -17,8 +17,6 @@ services:
   backend:
     image: ${AURUM_BACKEND_IMAGE:-aurum-backend}
     build: ./backend
-    ports:
-      - "${AURUM_BACKEND_PORT:-8000}:8000"
     restart: unless-stopped
     environment:
       AURUM_POSTGRES_USER: ${AURUM_POSTGRES_USER:-aurum}
