@@ -932,8 +932,8 @@ struct RemoteAPIClient {
         guard let client = remoteClient else { connectionStatus = "Server unavailable — local data"; return }
         do {
             let remoteAccounts = try await client.accounts()
-            remoteAccountIDs = Dictionary(uniqueKeysWithValues: remoteAccounts.map { ($0.name, $0.id) })
-            remoteAccountBalances = Dictionary(uniqueKeysWithValues: remoteAccounts.map { ($0.name, Double($0.balance ?? "") ?? 0) })
+            remoteAccountIDs = remoteAccounts.reduce(into: [:]) { $0[$1.name] = $1.id }
+            remoteAccountBalances = remoteAccounts.reduce(into: [:]) { $0[$1.name] = Double($1.balance ?? "") ?? 0 }
             accounts = remoteAccounts.map(\.name)
             transactions = try await client.transactions().map { item in
                 TransactionItem(id: UUID(), type: item.type, amount: abs(Double(item.amount) ?? 0), description: item.description, account: item.account.name, date: item.date, merchant: item.merchant, categoryPrimary: item.category?.name, sourceJSON: nil, serverID: item.id)
@@ -941,10 +941,10 @@ struct RemoteAPIClient {
             budgets = (try? await client.budgetStatus()) ?? []
             categories = (try? await client.categories()) ?? categories
             let namesByID = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
-            categoryParents = Dictionary(uniqueKeysWithValues: categories.compactMap { child in
-                guard let parentID = child.parentID, let parentName = namesByID[parentID] else { return nil }
-                return (child.name, parentName)
-            })
+            categoryParents = categories.reduce(into: [:]) { result, child in
+                guard let parentID = child.parentID, let parentName = namesByID[parentID] else { return }
+                result[child.name] = parentName
+            }
             goals = (try? await client.goals()) ?? []
             recurring = (try? await client.recurring()) ?? []
             connectionStatus = "PostgreSQL server"
