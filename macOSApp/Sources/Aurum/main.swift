@@ -405,11 +405,7 @@ struct TransactionItem: Identifiable, Codable {
 @MainActor final class FinanceStore: ObservableObject {
     @Published var transactions: [TransactionItem] { didSet { save() } }
     private static let storageKey = "aurum.transactions"
-    private static let seed: [TransactionItem] = [
-        TransactionItem(id: UUID(), type: .income, amount: 8_240, description: "Salary", account: "Checking", date: "2026-08-01"),
-        TransactionItem(id: UUID(), type: .expense, amount: 2_100, description: "Rent", account: "Checking", date: "2026-08-02"),
-        TransactionItem(id: UUID(), type: .expense, amount: 184.50, description: "Groceries", account: "Credit Card", date: "2026-08-06")
-    ]
+    private static let seed: [TransactionItem] = []
     let accounts = ["Checking", "Savings", "Credit Card"]
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.storageKey), let saved = try? JSONDecoder().decode([TransactionItem].self, from: data) {
