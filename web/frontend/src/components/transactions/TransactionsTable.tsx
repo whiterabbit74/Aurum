@@ -31,12 +31,22 @@ export function TransactionsTable({ items, onEdit, onDelete, onJumpToMonth }: Tr
 
   return (
     <>
+      <div className="hidden items-center gap-3 border-b border-gridline pb-2 text-xs font-medium text-text-muted md:flex">
+        <span className="w-9 shrink-0" />
+        <span className="min-w-0 flex-1">{t("transactions.description")}</span>
+        <span className="w-24">{t("transactions.type")}</span>
+        <span className="w-32">{t("transactions.category")}</span>
+        <span className="w-36">{t("transactions.account")}</span>
+        <span className="w-28 text-right">{t("transactions.amount")}</span>
+        <span className="w-24" />
+      </div>
       <ul className="divide-y divide-gridline">
         {items.map((tx) => {
           const isTransfer = tx.type === "transfer";
           const isExpense = tx.type === "expense";
           const Icon = isTransfer ? ArrowLeftRight : getCategoryIcon(tx.category?.icon);
           const color = isTransfer ? "var(--text-muted)" : tx.category?.color ?? "var(--text-muted)";
+          const typeLabel = isTransfer ? t("transactions.transfer") : isExpense ? t("transactions.expense") : t("transactions.income");
 
           return (
             <li key={tx.id} className="group flex items-center gap-3 py-3">
@@ -52,17 +62,26 @@ export function TransactionsTable({ items, onEdit, onDelete, onJumpToMonth }: Tr
                 <span className="block truncate text-xs text-text-muted">
                   {formatTransactionDate(tx.date, Boolean(onJumpToMonth))} · {tx.account.name}
                   {isTransfer && tx.transfer_account_id ? ` ${t("transactions.transferSuffix")}` : ""}
-                  {tx.category ? ` · ${translateCategoryName(tx.category.name)}` : ""}
+                  {tx.category ? <span className="md:hidden"> · {translateCategoryName(tx.category.name)}</span> : ""}
                   {tx.tags.length > 0 ? ` · ${tx.tags.map((tag) => tag.name).join(", ")}` : ""}
                 </span>
               </span>
 
+              <span className={`hidden w-24 shrink-0 rounded-full px-2 py-1 text-xs font-medium md:block ${isTransfer ? "bg-surface-2 text-text-muted" : isExpense ? "bg-danger/10 text-danger" : "bg-success/10 text-success"}`}>
+                {typeLabel}
+              </span>
+              <span className="hidden w-32 shrink-0 truncate text-xs text-text-muted md:block">
+                {tx.category ? translateCategoryName(tx.category.name) : "—"}
+              </span>
+              <span className="hidden w-36 shrink-0 truncate text-xs text-text-muted md:block">{tx.account.name}</span>
+
               <span
                 className={`shrink-0 text-sm font-medium tabular-nums ${
-                  isTransfer ? "text-text-muted" : isExpense ? "text-text-primary" : "text-success"
+                  isTransfer ? "text-text-muted" : isExpense ? "text-danger" : "text-success"
                 }`}
               >
-                {isTransfer ? "" : isExpense ? "-" : "+"}
+                <span className="mr-1 text-xs md:hidden">{typeLabel}</span>
+                {isTransfer ? "" : isExpense ? "−" : "+"}
                 {formatCurrency(tx.amount)}
               </span>
 

@@ -183,6 +183,11 @@ const ru = {
   "transactions.sortAmountAsc": "Сумма: сначала меньше",
   "transactions.rowsPerPage": "Строк на странице",
   "transactions.rows": "строк",
+  "transactions.description": "Описание",
+  "transactions.type": "Тип",
+  "transactions.category": "Категория",
+  "transactions.account": "Счёт",
+  "transactions.amount": "Сумма",
 
   "transactions.form.editTitle": "Изменить транзакцию",
   "transactions.form.newTitle": "Новая транзакция",
@@ -590,6 +595,11 @@ const en: Record<keyof typeof ru, string> = {
   "transactions.sortAmountAsc": "Amount: low to high",
   "transactions.rowsPerPage": "Rows per page",
   "transactions.rows": "rows",
+  "transactions.description": "Description",
+  "transactions.type": "Type",
+  "transactions.category": "Category",
+  "transactions.account": "Account",
+  "transactions.amount": "Amount",
 
   "transactions.form.editTitle": "Edit transaction",
   "transactions.form.newTitle": "New transaction",
