@@ -58,35 +58,11 @@ def account_name(row: dict) -> str:
 def category_name(row: dict, income: bool) -> str | None:
     primary = str(row.get("personal_finance_category_primary") or "").lower()
     detailed = str(row.get("personal_finance_category_detailed") or "").lower()
-    name = str(row.get("name") or row.get("merchant_name") or "").lower()
-    if income:
-        if "gig" in detailed:
-            return "Freelance"
-        if "wages" in detailed:
-            return "Salary"
-        if "interest" in detailed:
-            return "Interest Income"
-        if "tax_refund" in detailed:
-            return "Tax Refunds"
-        if any(word in name for word in ("cash back", "cashback", "reward", "bonus", "statement credit")):
-            return "Cash Back & Rewards"
-        if "refund" in name or "refund" in detailed or "credit" in name:
-            return "Refunds"
-        return "Other Income"
-    return {
-        "groceries": "Groceries",
-        "dining_drinks": "Dining Out",
-        "transportation": "Transportation",
-        "shopping": "Shopping",
-        "entertainment": "Entertainment",
-        "subscriptions": "Subscriptions",
-        "health_wellness": "Health & Fitness",
-        "bills_utilities": "Housing & Utilities",
-        "services": "Services",
-        "travel": "Travel",
-        "financial": "Financial",
-        "gifts_donations": "Gifts & Donations",
-    }.get(primary, "Other Expenses")
+    if not detailed or primary == "transfers":
+        return None
+    # The bank's detailed category is the source of truth. We only make it
+    # readable for the UI; no local category taxonomy is imposed on imports.
+    return detailed.replace("_", " ").title()[:100]
 
 
 def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict[tuple[str, str], int]) -> dict | None:
@@ -118,7 +94,8 @@ def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict
     target_source_id = row.get("transfer_to_account_id")
     is_transfer = (is_card_payment or primary == "transfers") and target_source_id and str(target_source_id) in accounts
     tx_type = "transfer" if is_transfer else ("income" if income else "expense")
-    category_id = None if tx_type == "transfer" else categories[(tx_type, category_name(row, income) or "")]
+    category = category_name(row, income)
+    category_id = None if tx_type == "transfer" or category is None else categories[(tx_type, category)]
     external_id = row.get("transaction_id") or row.get("id")
     marker = f"[import:{external_id}]" if external_id else f"[import:{source}:{row.get('date')}:{name}]"
     return {
@@ -129,7 +106,7 @@ def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict
         "amount": f"{amount:.2f}",
         "description": name[:255],
         "merchant": str(row.get("merchant_name") or "")[:150] or None,
-        "notes": f"{marker} · {source}",
+        "notes": f"{marker} · {source} · source_category={row.get('personal_finance_category_detailed') or 'uncategorized'}",
         "date": str(row.get("date") or "")[:10],
     }
 
@@ -151,6 +128,20 @@ def main() -> None:
     accounts_by_source = {source_id: accounts[name] for source_id, name in source_accounts.items()}
     categories_remote = api("/categories")
     categories = {(item["kind"], item["name"]): item["id"] for item in categories_remote}  # type: ignore[index]
+    category_colors = ["#2a78d6", "#1baf7a", "#eb6834", "#4a3aa7", "#e34948", "#eda100", "#e87ba4", "#008300"]
+    next_order = max((int(item.get("sort_order", 0)) for item in categories_remote), default=-1) + 1  # type: ignore[union-attr]
+    for _, row in source_rows:
+        raw_amount = row.get("normalized_amount", row.get("amount"))
+        if raw_amount is None:
+            continue
+        raw_value = float(raw_amount)
+        income = (raw_value >= 0) if "normalized_amount" in row else raw_value < 0
+        name = category_name(row, income)
+        kind = "income" if income else "expense"
+        if name and (kind, name) not in categories:
+            created = api("/categories", "POST", {"name": name, "kind": kind, "icon": "tag", "color": category_colors[next_order % len(category_colors)], "sort_order": next_order})
+            categories[(kind, name)] = created["id"]  # type: ignore[index]
+            next_order += 1
     normalized = []
     for source, row in source_rows:
         normalized_row = normalize(row, source, accounts_by_source, categories)
