@@ -2,6 +2,7 @@ import SwiftUI
 import LightweightChartsNative
 import UniformTypeIdentifiers
 import Foundation
+import Security
 
 @main
 struct AurumApp: App {
@@ -116,7 +117,7 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Personal workspace").font(.caption.weight(.medium))
-                        Text("Local data").font(.caption2).foregroundStyle(.secondary)
+                        Text(store.connectionStatus).font(.caption2).foregroundStyle(.secondary)
                     }
                     Spacer()
                 }
@@ -129,6 +130,7 @@ struct ContentView: View {
                 .background(Color.surface0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task { await store.refreshRemote() }
         .preferredColorScheme(theme.colorScheme)
     }
 
@@ -212,9 +214,11 @@ struct TransactionsView: View {
     @State private var importMessage: String?
 
     private var filtered: [TransactionItem] {
-        guard !search.isEmpty else { return store.transactions }
-        return store.transactions.filter { item in
+        let items = search.isEmpty ? store.transactions : store.transactions.filter { item in
             item.description.localizedCaseInsensitiveContains(search) || item.account.localizedCaseInsensitiveContains(search)
+        }
+        return items.sorted { lhs, rhs in
+            lhs.date == rhs.date ? lhs.id.uuidString > rhs.id.uuidString : lhs.date > rhs.date
         }
     }
 
@@ -366,8 +370,7 @@ struct AddTransactionView: View {
                     guard let value = Double(amount.replacingOccurrences(of: ",", with: ".")), value > 0, !description.trimmingCharacters(in: .whitespaces).isEmpty else {
                         error = "Enter a positive amount and description."; return
                     }
-                    store.add(type: type, amount: value, description: description, account: account, date: date)
-                    dismiss()
+                    Task { await store.add(type: type, amount: value, description: description, account: account, date: date); dismiss() }
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }
@@ -457,7 +460,7 @@ struct AdviceCard: View { let icon: String; let title: String; let message: Stri
 
 struct ROIView: View { @State private var investment = "10000"; @State private var monthly = "300"; private var annual: Double { (Double(monthly) ?? 0) * 12 }; var body: some View { Card { VStack(alignment: .leading, spacing: 14) { Text("Return calculator").font(.headline); TextField("Investment", text: $investment).textFieldStyle(.roundedBorder); TextField("Monthly return", text: $monthly).textFieldStyle(.roundedBorder); SummaryGrid(items: [("Annual return", annual.formatted(.currency(code: "USD"))), ("ROI", "\(investment.isEmpty ? "0" : ((annual / (Double(investment) ?? 1)) * 100).formatted(.number.precision(.fractionLength(1))))%"), ("Payback", "\(annual > 0 ? Int((Double(investment) ?? 0) / annual * 12) : 0) months")]) } } } }
 
-enum TransactionType: String, Codable { case expense, income }
+enum TransactionType: String, Codable { case expense, income, transfer }
 
 struct LocationInfo: Codable, Equatable {
     let address: String?
@@ -488,6 +491,7 @@ struct TransactionItem: Identifiable, Codable {
     let pending: Bool?
     let location: LocationInfo?
     let sourceJSON: String?
+    let serverID: Int?
     var signedAmount: Double { type == .income ? amount : -amount }
 
     init(id: UUID, type: TransactionType, amount: Double, description: String, account: String, date: String,
@@ -495,18 +499,18 @@ struct TransactionItem: Identifiable, Codable {
          externalID: String? = nil, postedAt: String? = nil, currency: String? = nil, merchant: String? = nil,
          direction: String? = nil, institution: String? = nil, last4: String? = nil,
          categoryPrimary: String? = nil, categoryDetailed: String? = nil, pending: Bool? = nil,
-         location: LocationInfo? = nil, sourceJSON: String? = nil) {
+         location: LocationInfo? = nil, sourceJSON: String? = nil, serverID: Int? = nil) {
         self.id = id; self.type = type; self.amount = amount; self.description = description; self.account = account; self.date = date
         self.accountID = accountID; self.accountType = accountType
         self.externalID = externalID; self.postedAt = postedAt; self.currency = currency; self.merchant = merchant
         self.direction = direction; self.institution = institution; self.last4 = last4
         self.categoryPrimary = categoryPrimary; self.categoryDetailed = categoryDetailed; self.pending = pending
-        self.location = location; self.sourceJSON = sourceJSON
+        self.location = location; self.sourceJSON = sourceJSON; self.serverID = serverID
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, type, amount, description, account, date, accountID, accountType, externalID, postedAt, currency, merchant, direction
-        case institution, last4, categoryPrimary, categoryDetailed, pending, location, sourceJSON
+        case institution, last4, categoryPrimary, categoryDetailed, pending, location, sourceJSON, serverID
     }
 
     init(from decoder: Decoder) throws {
@@ -531,6 +535,91 @@ struct TransactionItem: Identifiable, Codable {
         pending = try values.decodeIfPresent(Bool.self, forKey: .pending)
         location = try values.decodeIfPresent(LocationInfo.self, forKey: .location)
         sourceJSON = try values.decodeIfPresent(String.self, forKey: .sourceJSON)
+        serverID = try values.decodeIfPresent(Int.self, forKey: .serverID)
+    }
+}
+
+struct RemoteAccount: Decodable {
+    let id: Int
+    let name: String
+    let type: String
+    let currency: String
+}
+
+struct RemoteTransaction: Decodable {
+    struct Account: Decodable { let id: Int; let name: String; let type: String; let currency: String }
+    struct Category: Decodable { let name: String; let kind: String }
+    let id: Int
+    let account: Account
+    let category: Category?
+    let type: TransactionType
+    let amount: String
+    let description: String
+    let merchant: String?
+    let notes: String?
+    let date: String
+}
+
+struct RemoteTransactionPage: Decodable { let items: [RemoteTransaction]; let total: Int; let page: Int; let pageSize: Int }
+
+enum KeychainPassword {
+    private static let service = "com.rdsinteractive.aurum.remote-api"
+    static func read() -> String? {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+}
+
+struct RemoteAPIClient {
+    let baseURL: URL
+    let username: String
+    let password: String
+
+    init?() {
+        let raw = UserDefaults.standard.string(forKey: "aurum.apiBase") ?? "https://mktorder.com/moneysjdnfksdjn/api"
+        guard let url = URL(string: raw.trimmingCharacters(in: CharacterSet(charactersIn: "/"))) else { return nil }
+        guard let password = KeychainPassword.read(), !password.isEmpty else { return nil }
+        baseURL = url; username = UserDefaults.standard.string(forKey: "aurum.apiUser") ?? "aurum"; self.password = password
+    }
+
+    private func request<T: Decodable>(_ path: String, method: String = "GET", body: Data? = nil) async throws -> T {
+        let parts = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        var url = baseURL.appendingPathComponent(String(parts[0]))
+        if parts.count == 2 {
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            components?.percentEncodedQuery = String(parts[1])
+            url = components?.url ?? url
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.httpBody = body
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Basic \(Data("\(username):\(password)".utf8).base64EncodedString())", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.userAuthenticationRequired) }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    func accounts() async throws -> [RemoteAccount] { try await request("accounts?include_archived=false") }
+
+    func transactions() async throws -> [RemoteTransaction] {
+        var result: [RemoteTransaction] = []
+        var page = 1
+        repeat {
+            let response: RemoteTransactionPage = try await request("transactions?page=\(page)&page_size=200&sort=date_desc")
+            result.append(contentsOf: response.items)
+            page += 1
+            if response.items.isEmpty || result.count >= response.total { break }
+        } while true
+        return result
+    }
+
+    func create(accountID: Int, type: TransactionType, amount: Double, description: String, date: String) async throws {
+        let payload: [String: Any] = ["account_id": accountID, "category_id": NSNull(), "transfer_account_id": NSNull(), "type": type.rawValue, "amount": String(format: "%.2f", amount), "description": description, "date": date]
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        let _: RemoteTransaction = try await request("transactions", method: "POST", body: body)
     }
 }
 
@@ -538,21 +627,43 @@ struct TransactionItem: Identifiable, Codable {
     @Published var transactions: [TransactionItem] { didSet { save() } }
     private static let storageKey = "aurum.transactions"
     private static let seed: [TransactionItem] = []
-    let accounts = ["Checking", "Savings", "Credit Card"]
+    @Published var accounts: [String]
+    @Published var connectionStatus = "Local data"
+    private var remoteAccountIDs: [String: Int] = [:]
+    private var remoteClient: RemoteAPIClient? { RemoteAPIClient() }
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.storageKey), let saved = try? JSONDecoder().decode([TransactionItem].self, from: data) {
-            transactions = saved
+            transactions = saved.sorted { $0.date > $1.date }
         } else {
             transactions = Self.seed
         }
+        accounts = ["Checking", "Savings", "Credit Card"]
     }
     var monthlySpend: Double { transactions.filter { $0.type == .expense }.reduce(0) { $0 + $1.amount } }
     var totalIncome: Double { transactions.filter { $0.type == .income }.reduce(0) { $0 + $1.amount } }
     var totalExpenses: Double { transactions.filter { $0.type == .expense }.reduce(0) { $0 + $1.amount } }
     func balance(for account: String) -> Double { transactions.filter { $0.account == account }.reduce(0) { $0 + $1.signedAmount } }
 
-    func add(type: TransactionType, amount: Double, description: String, account: String, date: Date) {
-        transactions.insert(TransactionItem(id: UUID(), type: type, amount: amount, description: description, account: account, date: Self.isoDate.string(from: date)), at: 0)
+    func refreshRemote() async {
+        guard let client = remoteClient else { return }
+        do {
+            let remoteAccounts = try await client.accounts()
+            remoteAccountIDs = Dictionary(uniqueKeysWithValues: remoteAccounts.map { ($0.name, $0.id) })
+            accounts = remoteAccounts.map(\.name)
+            transactions = try await client.transactions().map { item in
+                TransactionItem(id: UUID(), type: item.type, amount: Double(item.amount) ?? 0, description: item.description, account: item.account.name, date: item.date, merchant: item.merchant, sourceJSON: nil, serverID: item.id)
+            }.sorted { $0.date == $1.date ? $0.id.uuidString > $1.id.uuidString : $0.date > $1.date }
+            connectionStatus = "PostgreSQL server"
+        } catch { connectionStatus = "Server unavailable — local data" }
+    }
+
+    func add(type: TransactionType, amount: Double, description: String, account: String, date: Date) async {
+        let dateString = Self.isoDate.string(from: date)
+        if let client = remoteClient, let accountID = remoteAccountIDs[account] {
+            do { try await client.create(accountID: accountID, type: type, amount: amount, description: description, date: dateString); await refreshRemote(); return } catch { connectionStatus = "Server unavailable — local data" }
+        }
+        transactions.append(TransactionItem(id: UUID(), type: type, amount: amount, description: description, account: account, date: dateString))
+        transactions.sort { $0.date > $1.date }
     }
 
     func importCSV(from url: URL) throws -> Int {
