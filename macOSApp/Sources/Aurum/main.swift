@@ -422,7 +422,7 @@ struct WorkspaceView: View {
         case "Budgets":
             Card { VStack(alignment: .leading, spacing: 0) { Text("Monthly budgets").font(.headline).padding(.bottom, 10); ForEach(store.budgets, id: \.budgetID) { row in PageRow(label: row.categoryName, value: "\(money(row.spentValue)) of \(money(row.limit))", detail: row.percent >= 100 ? "Over budget" : "On track", progress: min(row.percent / 100, 1), color: row.percent >= 100 ? .orange : .green) }; if store.budgets.isEmpty { Text("No budgets configured on the server yet.").foregroundStyle(.secondary) } } }
         case "Goals":
-            Card { VStack(alignment: .leading, spacing: 0) { Text("Savings goals").font(.headline).padding(.bottom, 10); ForEach(store.goals, id: \.id) { row in PageRow(label: row.name, value: "\(money(row.current)) of \(money(row.target))", detail: row.percent >= 100 ? "Reached" : "Remaining \(money(row.remainingValue))", progress: min(row.percent / 100, 1), color: .green) }; if store.goals.isEmpty { Text("No goals configured on the server yet.").foregroundStyle(.secondary) } } }
+            GoalsView(store: store)
         case "Reports":
             Card { VStack(alignment: .leading, spacing: 0) { Text("Spending ranking").font(.headline).padding(.bottom, 10); ForEach(store.categoryTotals, id: \.name) { row in PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: nil, color: .blue) }; if store.categoryTotals.isEmpty { Text("No report data loaded yet.").foregroundStyle(.secondary) } } }
         case "Advice":
@@ -477,6 +477,44 @@ struct EmptyWorkspaceCard: View {
     let title: String
     let message: String
     var body: some View { Card { Label(title, systemImage: "info.circle").font(.headline); Text(message).foregroundStyle(.secondary) } }
+}
+
+struct GoalsView: View {
+    @ObservedObject var store: FinanceStore
+    @State private var showingAdd = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack { Text("Savings goals").font(.headline); Spacer(); Button("Add goal") { showingAdd = true }.buttonStyle(.borderedProminent) }
+            ForEach(store.goals, id: \.id) { row in PageRow(label: row.name, value: "\(money(row.current)) of \(money(row.target))", detail: row.percent >= 100 ? "Reached" : "Remaining \(money(row.remainingValue))", progress: min(row.percent / 100, 1), color: .green) }
+            if store.goals.isEmpty { Text("No goals configured on the server yet.").foregroundStyle(.secondary) }
+        }
+        .padding(18)
+        .background(Color.surface1, in: RoundedRectangle(cornerRadius: 14))
+        .sheet(isPresented: $showingAdd) { AddGoalView(store: store) }
+    }
+    private func money(_ value: Double) -> String { value.formatted(.currency(code: "USD")) }
+}
+
+struct AddGoalView: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var store: FinanceStore
+    @State private var name = ""
+    @State private var target = ""
+    @State private var error: String?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("New savings goal").font(.title2.weight(.semibold))
+            TextField("Name", text: $name).textFieldStyle(.roundedBorder)
+            TextField("Target amount", text: $target).textFieldStyle(.roundedBorder)
+            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+            HStack { Spacer(); Button("Cancel") { dismiss() }; Button("Create") { create() }.buttonStyle(.borderedProminent) }
+        }
+        .padding(24).frame(width: 400)
+    }
+    private func create() {
+        guard let amount = Double(target.replacingOccurrences(of: ",", with: ".")), amount > 0, !name.trimmingCharacters(in: .whitespaces).isEmpty else { error = "Enter a name and a positive target."; return }
+        Task { await store.addGoal(name: name, target: amount); dismiss() }
+    }
 }
 
 struct ROIView: View { @State private var investment = "10000"; @State private var monthly = "300"; private var annual: Double { (Double(monthly) ?? 0) * 12 }; var body: some View { Card { VStack(alignment: .leading, spacing: 14) { Text("Return calculator").font(.headline); TextField("Investment", text: $investment).textFieldStyle(.roundedBorder); TextField("Monthly return", text: $monthly).textFieldStyle(.roundedBorder); SummaryGrid(items: [("Annual return", annual.formatted(.currency(code: "USD"))), ("ROI", "\(investment.isEmpty ? "0" : ((annual / (Double(investment) ?? 1)) * 100).formatted(.number.precision(.fractionLength(1))))%"), ("Payback", "\(annual > 0 ? Int((Double(investment) ?? 0) / annual * 12) : 0) months")]) } } } }
@@ -666,6 +704,11 @@ struct RemoteAPIClient {
     func goals() async throws -> [RemoteGoal] { try await request("goals") }
     func recurring() async throws -> [RemoteRecurring] { try await request("recurring") }
 
+    func createGoal(name: String, target: Double) async throws {
+        let body = try JSONEncoder().encode(["name": name, "target_amount": String(format: "%.2f", target)])
+        let _: RemoteGoal = try await request("goals", method: "POST", body: body)
+    }
+
     func create(accountID: Int, type: TransactionType, amount: Double, description: String, date: String) async throws {
         let payload: [String: Any] = ["account_id": accountID, "category_id": NSNull(), "transfer_account_id": NSNull(), "type": type.rawValue, "amount": String(format: "%.2f", amount), "description": description, "date": date]
         let body = try JSONSerialization.data(withJSONObject: payload)
@@ -756,6 +799,12 @@ struct RemoteAPIClient {
         }
         transactions.append(TransactionItem(id: UUID(), type: type, amount: amount, description: description, account: account, date: dateString))
         transactions.sort { $0.date > $1.date }
+    }
+
+    func addGoal(name: String, target: Double) async {
+        guard let client = remoteClient else { return }
+        do { try await client.createGoal(name: name, target: target); goals = (try? await client.goals()) ?? goals }
+        catch { connectionStatus = "Server unavailable — local data" }
     }
 
     func importCSV(from url: URL) throws -> Int {
