@@ -97,7 +97,8 @@ export function AccountList({ items, onEdit, onToggleArchived, onDelete }: Accou
                 <Trash2 size={15} />
               </button>
             </span>
-        </li>
+          </li>
+        );
           })}
           </ul>
           {groupItems.some((account) => account.balance_is_derived) && <p className="mt-2 text-xs text-text-muted">{t("account.balanceDerived")}</p>}
