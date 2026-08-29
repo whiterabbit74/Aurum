@@ -357,6 +357,18 @@ struct TransactionItem: Identifiable, Codable {
     let sourceJSON: String? = nil
     var signedAmount: Double { type == .income ? amount : -amount }
 
+    init(id: UUID, type: TransactionType, amount: Double, description: String, account: String, date: String,
+         externalID: String? = nil, postedAt: String? = nil, currency: String? = nil, merchant: String? = nil,
+         direction: String? = nil, institution: String? = nil, last4: String? = nil,
+         categoryPrimary: String? = nil, categoryDetailed: String? = nil, pending: Bool? = nil,
+         location: LocationInfo? = nil, sourceJSON: String? = nil) {
+        self.id = id; self.type = type; self.amount = amount; self.description = description; self.account = account; self.date = date
+        self.externalID = externalID; self.postedAt = postedAt; self.currency = currency; self.merchant = merchant
+        self.direction = direction; self.institution = institution; self.last4 = last4
+        self.categoryPrimary = categoryPrimary; self.categoryDetailed = categoryDetailed; self.pending = pending
+        self.location = location; self.sourceJSON = sourceJSON
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, type, amount, description, account, date, externalID, postedAt, currency, merchant, direction
         case institution, last4, categoryPrimary, categoryDetailed, pending, location, sourceJSON
