@@ -186,10 +186,10 @@ struct TransactionsView: View {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Transactions").font(.system(size: 28, weight: .semibold, design: .rounded))
-                    Text("Add entries manually or import a bank CSV.").foregroundStyle(.secondary)
+                    Text("Add entries manually or import a bank CSV/JSON export.").foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button { showingImporter = true } label: { Label("Import CSV", systemImage: "arrow.up.doc") }
+                Button { showingImporter = true } label: { Label("Import CSV / JSON", systemImage: "arrow.up.doc") }
                     .buttonStyle(.bordered)
                 Button { showingAdd = true } label: { Label("Add transaction", systemImage: "plus") }
                     .buttonStyle(.borderedProminent)
@@ -230,11 +230,11 @@ struct TransactionsView: View {
         .padding(30)
         .frame(maxWidth: 1180, maxHeight: .infinity, alignment: .topLeading)
         .sheet(isPresented: $showingAdd) { AddTransactionView(store: store) }
-        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
+        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json, .commaSeparatedText, .plainText]) { result in
             switch result {
             case .success(let url):
                 do {
-                    let imported = try store.importCSV(from: url)
+                    let imported = try url.pathExtension.lowercased() == "json" ? store.importJSON(from: url) : store.importCSV(from: url)
                     importMessage = "Imported \(imported) transaction\(imported == 1 ? "" : "s") from \(url.lastPathComponent)."
                 } catch { importMessage = "Import failed: \(error.localizedDescription)" }
             case .failure(let error): importMessage = "Import cancelled or failed: \(error.localizedDescription)"
@@ -362,6 +362,17 @@ struct TransactionItem: Identifiable, Codable {
         return imported.count
     }
 
+    func importJSON(from url: URL) throws -> Int {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url))
+        let records = JSONImporter.records(from: object)
+        guard !records.isEmpty else { throw JSONImportError.noTransactions }
+        let imported = records.compactMap(JSONImporter.normalize)
+        transactions.insert(contentsOf: imported, at: 0)
+        return imported.count
+    }
+
     private func save() {
         if let data = try? JSONEncoder().encode(transactions) { UserDefaults.standard.set(data, forKey: Self.storageKey) }
     }
@@ -381,6 +392,59 @@ struct TransactionItem: Identifiable, Codable {
 }
 
 enum CSVError: LocalizedError { case missingHeaders; var errorDescription: String? { "CSV must contain date, description and amount columns." } }
+enum JSONImportError: LocalizedError { case noTransactions; var errorDescription: String? { "JSON does not contain usable transactions." } }
+
+enum JSONImporter {
+    typealias Record = [String: Any]
+
+    static func records(from object: Any) -> [Record] {
+        if let array = object as? [Record] { return array }
+        guard let dictionary = object as? Record else { return [] }
+        if let transactions = dictionary["transactions"] as? [Record] { return transactions }
+        guard let accounts = dictionary["accounts"] as? [Record] else { return [] }
+        return accounts.flatMap { account in
+            (account["transactions"] as? [Record] ?? []).map { transaction in
+                var merged = transaction
+                if let name = account["name"] { merged["account_name"] = name }
+                if let institution = account["institution"] ?? account["bank"] { merged["institution"] = institution }
+                if let last4 = account["last4"] ?? account["last_4"] { merged["last4"] = last4 }
+                return merged
+            }
+        }
+    }
+
+    static func normalize(_ record: Record) -> TransactionItem? {
+        guard let rawDate = value(record, keys: ["date", "transaction_date", "posted_date", "posting_date", "authorized_date", "datetime", "posted_datetime", "timestamp"]),
+              let amount = number(value(record, keys: ["amount", "transaction_amount", "value", "total"])) else { return nil }
+        let rawType = string(value(record, keys: ["direction", "type"]))?.lowercased()
+        if rawType == "credit_card_payment" || rawType == "card_payment" { return nil }
+        let income = ["credit", "income", "refund", "inflow", "deposit"].contains(rawType) || (rawType == nil && amount < 0)
+        let description = string(value(record, keys: ["description", "memo", "details", "original_description", "raw_description", "transaction_description"]))
+            ?? string(value(record, keys: ["merchant", "merchant_name", "payee", "counterparty", "vendor", "store", "name"]))
+            ?? "Imported transaction"
+        let account = string(value(record, keys: ["account_name", "account", "card_name", "card"]))
+            ?? (record["account"] as? Record).flatMap { string(value($0, keys: ["name", "id"])) }
+            ?? "Imported"
+        return TransactionItem(id: UUID(), type: income ? .income : .expense, amount: abs(amount), description: description, account: account, date: String(string(rawDate) ?? "").prefix(10).description)
+    }
+
+    private static func value(_ record: Record, keys: [String]) -> Any? {
+        for key in keys where record[key] != nil { return record[key] }
+        return nil
+    }
+
+    private static func string(_ value: Any?) -> String? {
+        if let value = value as? String { return value }
+        if let value = value as? NSNumber { return value.stringValue }
+        return nil
+    }
+
+    private static func number(_ value: Any?) -> Double? {
+        if let value = value as? NSNumber { return value.doubleValue }
+        guard let raw = string(value) else { return nil }
+        return Double(raw.replacingOccurrences(of: ",", with: ".").replacingOccurrences(of: " ", with: ""))
+    }
+}
 
 enum CSVParser {
     static func parse(_ text: String) -> [[String]] {
