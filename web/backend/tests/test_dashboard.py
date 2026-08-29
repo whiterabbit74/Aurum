@@ -100,13 +100,13 @@ async def test_subcategory_spending_rolls_up_into_its_parent(client: AsyncClient
 
 async def test_more_than_eight_expense_categories_roll_up_into_other(client: AsyncClient, account_id, categories):
     expense_categories = [c for c in categories.values() if c["kind"] == "expense"]
-    # The default seed only ships 8 expense categories (see app/db/seed.py) —
-    # add a 9th ourselves rather than depending on that number ever changing.
-    extra = await client.post(
-        "/categories", json={"name": "Extra Expense", "kind": "expense", "color": "#123456", "sort_order": 99}
-    )
-    expense_categories.append(extra.json())
-    assert len(expense_categories) == 9
+    # Keep the fixture independent of how many real categories the seed grows
+    # to: the contract is that more than eight slices produce an Other rollup.
+    while len(expense_categories) < 9:
+        extra = await client.post(
+            "/categories", json={"name": f"Extra Expense {len(expense_categories)}", "kind": "expense", "color": "#123456", "sort_order": 99}
+        )
+        expense_categories.append(extra.json())
 
     # Distinct amounts so we can tell which ones survive as their own slice.
     for index, category in enumerate(expense_categories[:9]):
