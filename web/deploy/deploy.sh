@@ -24,6 +24,8 @@ BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-30}"
 IMAGE_TAG="${AURUM_IMAGE_TAG:-$(git -C "$REPO_ROOT" rev-parse --short HEAD)}"
 BACKEND_IMAGE="aurum-backend:$IMAGE_TAG"
 WEB_IMAGE="aurum-web:$IMAGE_TAG"
+DEPLOY_BASE_PATH="${AURUM_BASE_PATH:-/moneysjdnfksdjn/}"
+DEPLOY_API_BASE="${AURUM_API_BASE:-${DEPLOY_BASE_PATH}api}"
 
 require_cmd docker
 require_cmd git
@@ -38,8 +40,8 @@ build_images() {
     log "Building $PLATFORM images locally: $IMAGE_TAG"
     docker buildx build --platform "$PLATFORM" --tag "$BACKEND_IMAGE" --file backend/Dockerfile --load backend >>"$LOG_FILE" 2>&1
     docker buildx build --platform "$PLATFORM" --tag "$WEB_IMAGE" --file frontend/Dockerfile \
-        --build-arg "VITE_BASE_PATH=${AURUM_BASE_PATH:-/}" \
-        --build-arg "VITE_API_BASE=${AURUM_API_BASE:-/api}" \
+        --build-arg "VITE_BASE_PATH=$DEPLOY_BASE_PATH" \
+        --build-arg "VITE_API_BASE=$DEPLOY_API_BASE" \
         --load frontend >>"$LOG_FILE" 2>&1
 }
 
