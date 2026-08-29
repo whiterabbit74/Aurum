@@ -168,20 +168,20 @@ struct DashboardView: View {
                 }
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
-                    MetricCard(title: "Net worth", value: "$124,580", delta: "+8.4%", tint: .blue)
-                    MetricCard(title: "This month", value: store.monthlySpend.formatted(.currency(code: "USD")), delta: "+12.1%", tint: .green)
-                    MetricCard(title: "Savings rate", value: "32.6%", delta: "+4.8%", tint: .orange)
+                    MetricCard(title: "Net cash flow", value: store.netCashFlow.formatted(.currency(code: "USD")), delta: "from loaded transactions", tint: .blue)
+                    MetricCard(title: "This month", value: store.currentMonthExpenses.formatted(.currency(code: "USD")), delta: "expenses", tint: .green)
+                    MetricCard(title: "Savings rate", value: store.savingsRate.formatted(.percent.precision(.fractionLength(1))), delta: "income minus expenses", tint: .orange)
                 }
 
                 HStack(alignment: .top, spacing: 14) {
                     Card {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack {
-                                Text("Net worth").font(.headline)
+                                Text("Cumulative cash flow").font(.headline)
                                 Spacer()
-                                Text("Last 12 months").font(.caption).foregroundStyle(.secondary)
+                                Text("Loaded history").font(.caption).foregroundStyle(.secondary)
                             }
-                            NetWorthChart()
+                            NetWorthChart(values: store.cumulativeCashFlow)
                                 .frame(height: 260)
                         }
                     }
@@ -190,10 +190,10 @@ struct DashboardView: View {
                     Card {
                         VStack(alignment: .leading, spacing: 14) {
                             Text("Spending by category").font(.headline)
-                            CategoryRow(name: "Housing", value: "$2,100", share: 0.68, color: .blue)
-                            CategoryRow(name: "Food & dining", value: "$840", share: 0.42, color: .orange)
-                            CategoryRow(name: "Transport", value: "$520", share: 0.26, color: .green)
-                            CategoryRow(name: "Subscriptions", value: "$180", share: 0.12, color: .purple)
+                            ForEach(Array(store.categoryTotals.prefix(4).enumerated()), id: \.offset) { index, row in
+                                CategoryRow(name: row.name, value: row.amount.formatted(.currency(code: "USD")), share: store.categoryShare(row.amount), color: [.blue, .orange, .green, .purple][index])
+                            }
+                            if store.categoryTotals.isEmpty { Text("No expense data loaded yet.").foregroundStyle(.secondary) }
                             Spacer(minLength: 0)
                         }
                     }
@@ -397,23 +397,23 @@ struct WorkspaceView: View {
     @ViewBuilder private var pageContent: some View {
         switch title {
         case "Net Worth":
-            Card { VStack(alignment: .leading, spacing: 14) { SummaryGrid(items: [("Net worth", "$124,580"), ("Assets", "$142,300"), ("Liabilities", "$17,720")]); NetWorthChart().frame(height: 260); Text("Allocation").font(.headline); PageRow(label: "Cash", value: "$42,580", detail: "34%", progress: 0.34, color: .blue); PageRow(label: "Investments", value: "$81,200", detail: "57%", progress: 0.57, color: .green); PageRow(label: "Other assets", value: "$18,520", detail: "13%", progress: 0.13, color: .orange) } }
+            Card { VStack(alignment: .leading, spacing: 14) { Text("Net worth needs account balances and liabilities, which are not provided by the current API.").foregroundStyle(.secondary); SummaryGrid(items: [("Net cash flow", money(store.netCashFlow)), ("Income", money(store.totalIncome)), ("Expenses", money(store.totalExpenses))]); NetWorthChart(values: store.cumulativeCashFlow).frame(height: 260) } }
         case "Cash Flow":
-            Card { VStack(alignment: .leading, spacing: 14) { SummaryGrid(items: [("Income", money(store.totalIncome)), ("Expenses", money(store.totalExpenses)), ("Net", money(store.totalIncome - store.totalExpenses))]); Text("Monthly cash flow").font(.headline); ForEach([("June", 0.64, "$4,820"), ("July", 0.78, "$6,110"), ("August", 0.52, "$3,970")], id: \.0) { row in PageRow(label: row.0, value: row.2, detail: "income vs expense", progress: row.1, color: .blue) } } }
+            Card { VStack(alignment: .leading, spacing: 14) { SummaryGrid(items: [("Income", money(store.totalIncome)), ("Expenses", money(store.totalExpenses)), ("Net", money(store.netCashFlow))]); Text("Monthly cash flow").font(.headline); ForEach(store.monthlyCashFlow, id: \.month) { row in PageRow(label: row.month, value: money(row.net), detail: "income (money(row.income)) · expenses (money(row.expenses))", progress: nil, color: row.net >= 0 ? .green : .orange) }; if store.monthlyCashFlow.isEmpty { Text("No transactions loaded yet.").foregroundStyle(.secondary) } } }
         case "Accounts":
             Card { VStack(alignment: .leading, spacing: 0) { ForEach(store.accounts, id: \.self) { account in PageRow(label: account, value: money(store.balance(for: account)), detail: "USD account", progress: nil, color: .blue) } } }
         case "Categories":
-            Card { VStack(alignment: .leading, spacing: 0) { Text("Expense categories").font(.headline).padding(.bottom, 10); ForEach([("Housing", 2100.0), ("Food & dining", 840.0), ("Transport", 520.0), ("Subscriptions", 180.0)], id: \.0) { row in PageRow(label: row.0, value: money(row.1), detail: "monthly spend", progress: min(row.1 / 2500, 1), color: .orange) } } }
+            Card { VStack(alignment: .leading, spacing: 0) { Text("Expense categories").font(.headline).padding(.bottom, 10); ForEach(store.categoryTotals, id: \.name) { row in PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: store.categoryShare(row.amount), color: .orange) }; if store.categoryTotals.isEmpty { Text("No categorized expenses loaded yet.").foregroundStyle(.secondary) } } }
         case "Budgets":
-            Card { VStack(alignment: .leading, spacing: 0) { ForEach([("Housing", 0.72, "$2,100 of $2,900"), ("Food & dining", 0.48, "$840 of $1,750"), ("Transport", 0.34, "$520 of $1,500")], id: \.0) { row in PageRow(label: row.0, value: row.2, detail: row.1 > 0.8 ? "Near limit" : "On track", progress: row.1, color: row.1 > 0.8 ? .orange : .green) } } }
+            EmptyWorkspaceCard(title: "Budgets are not configured", message: "The server currently provides transactions and accounts, but no budget records.")
         case "Goals":
-            Card { VStack(alignment: .leading, spacing: 0) { ForEach([("Emergency fund", 0.68, "$6,800 of $10,000"), ("New car", 0.32, "$9,600 of $30,000"), ("Travel", 0.84, "$2,100 of $2,500")], id: \.0) { row in PageRow(label: row.0, value: row.2, detail: "target progress", progress: row.1, color: .green) } } }
+            EmptyWorkspaceCard(title: "Goals are not configured", message: "Add goal support to the server before showing progress here.")
         case "Reports":
-            Card { VStack(alignment: .leading, spacing: 0) { Text("Spending ranking").font(.headline).padding(.bottom, 10); ForEach([("Housing", "$2,100"), ("Food & dining", "$840"), ("Transport", "$520"), ("Subscriptions", "$180")], id: \.0) { row in PageRow(label: row.0, value: row.1, detail: "this month", progress: nil, color: .blue) } } }
+            Card { VStack(alignment: .leading, spacing: 0) { Text("Spending ranking").font(.headline).padding(.bottom, 10); ForEach(store.categoryTotals, id: \.name) { row in PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: nil, color: .blue) }; if store.categoryTotals.isEmpty { Text("No report data loaded yet.").foregroundStyle(.secondary) } } }
         case "Advice":
-            AdviceCard(icon: "chart.line.downtrend.xyaxis", title: "Watch housing costs", message: "Housing is your largest spending category this month."); AdviceCard(icon: "arrow.up.right", title: "Savings rate is healthy", message: "Your current income leaves room for consistent saving.")
+            EmptyWorkspaceCard(title: "Advice will use your data", message: store.transactions.isEmpty ? "Load transactions to generate signals." : "There are not enough rules configured yet to make a reliable recommendation.")
         case "Recurring":
-            Card { VStack(alignment: .leading, spacing: 0) { ForEach([("Rent", "$2,100", "Due on the 1st"), ("Streaming", "$42.99", "Due on the 15th"), ("Cloud storage", "$9.99", "Due on the 22nd")], id: \.0) { row in PageRow(label: row.0, value: row.1, detail: row.2, progress: nil, color: .purple) } } }
+            EmptyWorkspaceCard(title: "Recurring transactions are not detected", message: "The current API does not expose recurring transaction rules yet.")
         case "ROI Calculator": ROIView()
         case "Settings": Card { VStack(alignment: .leading, spacing: 14) { Label("Remote PostgreSQL", systemImage: "server.rack").font(.headline); Text("Transactions are loaded from and saved to the configured Aurum FastAPI server. The API password is kept in the macOS Keychain.").foregroundStyle(.secondary); Label("Import formats", systemImage: "doc.badge.gearshape").font(.headline); Text("CSV and normalized JSON exports are supported. Unknown JSON fields are retained by the server importer.").foregroundStyle(.secondary) } }
         default: EmptyView()
@@ -457,6 +457,12 @@ struct PageRow: View {
 }
 
 struct AdviceCard: View { let icon: String; let title: String; let message: String; var body: some View { Card { Label(title, systemImage: icon).font(.headline); Text(message).foregroundStyle(.secondary).padding(.top, 4) } } }
+
+struct EmptyWorkspaceCard: View {
+    let title: String
+    let message: String
+    var body: some View { Card { Label(title, systemImage: "info.circle").font(.headline); Text(message).foregroundStyle(.secondary) } }
+}
 
 struct ROIView: View { @State private var investment = "10000"; @State private var monthly = "300"; private var annual: Double { (Double(monthly) ?? 0) * 12 }; var body: some View { Card { VStack(alignment: .leading, spacing: 14) { Text("Return calculator").font(.headline); TextField("Investment", text: $investment).textFieldStyle(.roundedBorder); TextField("Monthly return", text: $monthly).textFieldStyle(.roundedBorder); SummaryGrid(items: [("Annual return", annual.formatted(.currency(code: "USD"))), ("ROI", "\(investment.isEmpty ? "0" : ((annual / (Double(investment) ?? 1)) * 100).formatted(.number.precision(.fractionLength(1))))%"), ("Payback", "\(annual > 0 ? Int((Double(investment) ?? 0) / annual * 12) : 0) months")]) } } } }
 
@@ -642,6 +648,33 @@ struct RemoteAPIClient {
     var monthlySpend: Double { transactions.filter { $0.type == .expense }.reduce(0) { $0 + $1.amount } }
     var totalIncome: Double { transactions.filter { $0.type == .income }.reduce(0) { $0 + $1.amount } }
     var totalExpenses: Double { transactions.filter { $0.type == .expense }.reduce(0) { $0 + $1.amount } }
+    var netCashFlow: Double { totalIncome - totalExpenses }
+    var currentMonthExpenses: Double {
+        let month = Self.isoDate.string(from: Date()).prefix(7)
+        return transactions.filter { $0.type == .expense && $0.date.hasPrefix(String(month)) }.reduce(0) { $0 + $1.amount }
+    }
+    var savingsRate: Double { totalIncome > 0 ? netCashFlow / totalIncome : 0 }
+    var categoryTotals: [(name: String, amount: Double)] {
+        Dictionary(grouping: transactions.filter { $0.type == .expense }, by: { $0.categoryPrimary ?? "Uncategorized" })
+            .map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }) }
+            .sorted { $0.amount > $1.amount }
+    }
+    var monthlyCashFlow: [(month: String, income: Double, expenses: Double, net: Double)] {
+        let groups = Dictionary(grouping: transactions, by: { String($0.date.prefix(7)) })
+        return groups.map { month, items in
+            let income = items.filter { $0.type == .income }.reduce(0) { $0 + $1.amount }
+            let expenses = items.filter { $0.type == .expense }.reduce(0) { $0 + $1.amount }
+            return (month, income, expenses, income - expenses)
+        }.sorted { $0.month > $1.month }
+    }
+    var cumulativeCashFlow: [Double] {
+        var total = 0.0
+        return transactions.sorted { $0.date < $1.date }.map { item in
+            total += item.signedAmount
+            return total
+        }
+    }
+    func categoryShare(_ amount: Double) -> Double { totalExpenses > 0 ? amount / totalExpenses : 0 }
     func balance(for account: String) -> Double { transactions.filter { $0.account == account }.reduce(0) { $0 + $1.signedAmount } }
 
     func refreshRemote() async {
@@ -651,7 +684,7 @@ struct RemoteAPIClient {
             remoteAccountIDs = Dictionary(uniqueKeysWithValues: remoteAccounts.map { ($0.name, $0.id) })
             accounts = remoteAccounts.map(\.name)
             transactions = try await client.transactions().map { item in
-                TransactionItem(id: UUID(), type: item.type, amount: Double(item.amount) ?? 0, description: item.description, account: item.account.name, date: item.date, merchant: item.merchant, sourceJSON: nil, serverID: item.id)
+                TransactionItem(id: UUID(), type: item.type, amount: abs(Double(item.amount) ?? 0), description: item.description, account: item.account.name, date: item.date, merchant: item.merchant, categoryPrimary: item.category?.name, sourceJSON: nil, serverID: item.id)
             }.sorted { $0.date == $1.date ? $0.id.uuidString > $1.id.uuidString : $0.date > $1.date }
             connectionStatus = "PostgreSQL server"
         } catch { connectionStatus = "Server unavailable — local data" }
@@ -815,14 +848,15 @@ enum CSVParser {
 }
 
 struct NetWorthChart: View {
+    let values: [Double]
     @StateObject private var controller = ChartController()
 
     var body: some View {
         NativeChart(controller: controller)
             .task {
                 let series = controller.chart.addSeries(LineSeries.self, options: LineSeriesOptions())
-                let values = [96_200.0, 98_400, 101_100, 99_800, 104_600, 108_900, 110_200, 113_400, 116_800, 119_300, 121_900, 124_580]
-                let data = values.enumerated().map { index, value in
+                let chartValues = values.isEmpty ? [0] : values
+                let data = chartValues.enumerated().map { index, value in
                     LineData(time: .businessDay(year: 2026, month: 1 + index / 28, day: 1 + index % 28), value: value)
                 }
                 series.setData(data)
