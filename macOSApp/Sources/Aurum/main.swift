@@ -284,7 +284,7 @@ struct TransactionsView: View {
                 do {
                     if url.pathExtension.lowercased() == "json" {
                         Task { @MainActor in
-                            do { let imported = try await store.importJSONAndSync(from: url); importMessage = "Imported \(imported) transaction\(imported == 1 ? "" : "s") from \(url.lastPathComponent)." }
+                            do { let result = try await store.importJSONAndSync(from: url); importMessage = "Imported \(result.count) transaction\(result.count == 1 ? "" : "s") \(result.synced ? "to the server" : "locally; account matching is required for server import")." }
                             catch { importMessage = "Import failed: \(error.localizedDescription)" }
                         }
                     } else {
@@ -339,7 +339,7 @@ struct ImportView: View {
                 do {
                     if url.pathExtension.lowercased() == "json" {
                         Task { @MainActor in
-                            do { let count = try await store.importJSONAndSync(from: url); message = "Imported \(count) transaction\(count == 1 ? "" : "s") to the server." }
+                            do { let result = try await store.importJSONAndSync(from: url); message = "Imported \(result.count) transaction\(result.count == 1 ? "" : "s") \(result.synced ? "to the server" : "locally; account matching is required for server import")." }
                             catch { message = "Import failed: \(error.localizedDescription)" }
                         }
                     } else {
@@ -766,23 +766,26 @@ struct RemoteAPIClient {
         return imported.count
     }
 
-    func importJSONAndSync(from url: URL) async throws -> Int {
+    func importJSONAndSync(from url: URL) async throws -> (count: Int, synced: Bool) {
         let imported = try parseJSON(from: url)
         guard let client = remoteClient, !remoteAccountIDs.isEmpty else {
             transactions.insert(contentsOf: imported, at: 0)
-            return imported.count
+            return (imported.count, false)
         }
         let payload = imported.compactMap { item -> RemoteCreatePayload? in
             guard let accountID = remoteAccountIDs[item.account] else { return nil }
             return RemoteCreatePayload(accountID: accountID, categoryID: nil, transferAccountID: nil, type: item.type, amount: String(format: "%.2f", item.amount), description: item.description, merchant: item.merchant, notes: item.sourceJSON, date: String(item.date.prefix(10)))
         }
-        guard !payload.isEmpty else {
+        // Keep the import all-or-nothing from the user's point of view. A
+        // transfer needs its destination account, and an unknown account must
+        // never be silently reassigned to another server account.
+        guard payload.count == imported.count else {
             transactions.insert(contentsOf: imported, at: 0)
-            return imported.count
+            return (imported.count, false)
         }
         _ = try await client.bulkCreate(payload)
         await refreshRemote()
-        return imported.count
+        return (imported.count, true)
     }
 
     private func parseJSON(from url: URL) throws -> [TransactionItem] {
