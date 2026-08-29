@@ -420,7 +420,7 @@ struct WorkspaceView: View {
         case "Categories":
             Card { VStack(alignment: .leading, spacing: 0) { Text("Expense categories").font(.headline).padding(.bottom, 10); ForEach(store.categoryTotals, id: \.name) { row in PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: store.categoryShare(row.amount), color: .orange) }; if store.categoryTotals.isEmpty { Text("No categorized expenses loaded yet.").foregroundStyle(.secondary) } } }
         case "Budgets":
-            Card { VStack(alignment: .leading, spacing: 0) { Text("Monthly budgets").font(.headline).padding(.bottom, 10); ForEach(store.budgets, id: \.budgetID) { row in PageRow(label: row.categoryName, value: "\(money(row.spentValue)) of \(money(row.limit))", detail: row.percent >= 100 ? "Over budget" : "On track", progress: min(row.percent / 100, 1), color: row.percent >= 100 ? .orange : .green) }; if store.budgets.isEmpty { Text("No budgets configured on the server yet.").foregroundStyle(.secondary) } } }
+            BudgetsView(store: store)
         case "Goals":
             GoalsView(store: store)
         case "Reports":
@@ -517,6 +517,44 @@ struct AddGoalView: View {
     }
 }
 
+struct BudgetsView: View {
+    @ObservedObject var store: FinanceStore
+    @State private var showingAdd = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack { Text("Monthly budgets").font(.headline); Spacer(); Button("Add budget") { showingAdd = true }.buttonStyle(.borderedProminent) }
+            ForEach(store.budgets, id: \.budgetID) { row in PageRow(label: row.categoryName, value: "\(money(row.spentValue)) of \(money(row.limit))", detail: row.percent >= 100 ? "Over budget" : "On track", progress: min(row.percent / 100, 1), color: row.percent >= 100 ? .orange : .green) }
+            if store.budgets.isEmpty { Text("No budgets configured on the server yet.").foregroundStyle(.secondary) }
+        }
+        .padding(18)
+        .background(Color.surface1, in: RoundedRectangle(cornerRadius: 14))
+        .sheet(isPresented: $showingAdd) { AddBudgetView(store: store) }
+    }
+    private func money(_ value: Double) -> String { value.formatted(.currency(code: "USD")) }
+}
+
+struct AddBudgetView: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var store: FinanceStore
+    @State private var categoryID: Int?
+    @State private var limit = ""
+    @State private var error: String?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("New monthly budget").font(.title2.weight(.semibold))
+            Picker("Category", selection: $categoryID) { Text("Choose category").tag(nil as Int?); ForEach(store.categories.filter { $0.kind == "expense" }, id: \.id) { category in Text(category.name).tag(Optional(category.id)) } }
+            TextField("Monthly limit", text: $limit).textFieldStyle(.roundedBorder)
+            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+            HStack { Spacer(); Button("Cancel") { dismiss() }; Button("Create") { create() }.buttonStyle(.borderedProminent) }
+        }
+        .padding(24).frame(width: 400)
+    }
+    private func create() {
+        guard let categoryID, let amount = Double(limit.replacingOccurrences(of: ",", with: ".")), amount > 0 else { error = "Choose a category and enter a positive limit."; return }
+        Task { await store.addBudget(categoryID: categoryID, limit: amount); dismiss() }
+    }
+}
+
 struct ROIView: View { @State private var investment = "10000"; @State private var monthly = "300"; private var annual: Double { (Double(monthly) ?? 0) * 12 }; var body: some View { Card { VStack(alignment: .leading, spacing: 14) { Text("Return calculator").font(.headline); TextField("Investment", text: $investment).textFieldStyle(.roundedBorder); TextField("Monthly return", text: $monthly).textFieldStyle(.roundedBorder); SummaryGrid(items: [("Annual return", annual.formatted(.currency(code: "USD"))), ("ROI", "\(investment.isEmpty ? "0" : ((annual / (Double(investment) ?? 1)) * 100).formatted(.number.precision(.fractionLength(1))))%"), ("Payback", "\(annual > 0 ? Int((Double(investment) ?? 0) / annual * 12) : 0) months")]) } } } }
 
 enum TransactionType: String, Codable { case expense, income, transfer }
@@ -605,6 +643,7 @@ struct RemoteAccount: Decodable {
     let currency: String
     let balance: String?
 }
+struct RemoteCategory: Decodable { let id: Int; let name: String; let kind: String }
 
 struct RemoteTransaction: Decodable {
     struct Account: Decodable { let id: Int; let name: String; let type: String; let currency: String }
@@ -631,6 +670,8 @@ struct RemoteTransactionPage: Decodable {
 struct RemoteBulkResult: Decodable { let created: Int }
 struct RemoteBudgetStatus: Decodable { let budgetID: Int; let categoryName: String; let monthlyLimit: String; let spent: String; let percent: Double; var limit: Double { Double(monthlyLimit) ?? 0 }; var spentValue: Double { Double(spent) ?? 0 }; private enum CodingKeys: String, CodingKey { case budgetID = "budget_id", categoryName = "category_name", monthlyLimit = "monthly_limit", spent, percent } }
 struct RemoteBudgetStatusResponse: Decodable { let items: [RemoteBudgetStatus] }
+struct RemoteBudgetPayload: Encodable, Sendable { let categoryID: Int; let monthlyLimit: String; private enum CodingKeys: String, CodingKey { case categoryID = "category_id", monthlyLimit = "monthly_limit" } }
+struct RemoteBudgetRead: Decodable { let id: Int }
 struct RemoteGoal: Decodable { let id: Int; let name: String; let targetAmount: String; let currentAmount: String; let remaining: String; let percent: Double; var target: Double { Double(targetAmount) ?? 0 }; var current: Double { Double(currentAmount) ?? 0 }; var remainingValue: Double { Double(remaining) ?? 0 }; private enum CodingKeys: String, CodingKey { case id, name, targetAmount = "target_amount", currentAmount = "current_amount", remaining, percent } }
 struct RemoteRecurring: Decodable { let id: Int; let description: String; let amount: String; let frequency: String; let nextDueDate: String; let isDue: Bool; var amountValue: Double { Double(amount) ?? 0 }; var nextDue: String { String(nextDueDate.prefix(10)) }; private enum CodingKeys: String, CodingKey { case id, description, amount, frequency, nextDueDate = "next_due_date", isDue = "is_due" } }
 struct RemoteCreatePayload: Encodable, Sendable {
@@ -701,12 +742,18 @@ struct RemoteAPIClient {
     }
 
     func budgetStatus() async throws -> [RemoteBudgetStatus] { let response: RemoteBudgetStatusResponse = try await request("budgets/status"); return response.items }
+    func categories() async throws -> [RemoteCategory] { try await request("categories") }
     func goals() async throws -> [RemoteGoal] { try await request("goals") }
     func recurring() async throws -> [RemoteRecurring] { try await request("recurring") }
 
     func createGoal(name: String, target: Double) async throws {
         let body = try JSONEncoder().encode(["name": name, "target_amount": String(format: "%.2f", target)])
         let _: RemoteGoal = try await request("goals", method: "POST", body: body)
+    }
+
+    func createBudget(categoryID: Int, limit: Double) async throws {
+        let body = try JSONEncoder().encode(RemoteBudgetPayload(categoryID: categoryID, monthlyLimit: String(format: "%.2f", limit)))
+        let _: RemoteBudgetRead = try await request("budgets", method: "POST", body: body)
     }
 
     func create(accountID: Int, type: TransactionType, amount: Double, description: String, date: String) async throws {
@@ -729,6 +776,7 @@ struct RemoteAPIClient {
     @Published var accounts: [String]
     @Published var connectionStatus = "Connecting to server…"
     @Published var budgets: [RemoteBudgetStatus] = []
+    @Published var categories: [RemoteCategory] = []
     @Published var goals: [RemoteGoal] = []
     @Published var recurring: [RemoteRecurring] = []
     private var remoteAccountIDs: [String: Int] = [:]
@@ -786,6 +834,7 @@ struct RemoteAPIClient {
                 TransactionItem(id: UUID(), type: item.type, amount: abs(Double(item.amount) ?? 0), description: item.description, account: item.account.name, date: item.date, merchant: item.merchant, categoryPrimary: item.category?.name, sourceJSON: nil, serverID: item.id)
             }.sorted { $0.date == $1.date ? $0.id.uuidString > $1.id.uuidString : $0.date > $1.date }
             budgets = (try? await client.budgetStatus()) ?? []
+            categories = (try? await client.categories()) ?? categories
             goals = (try? await client.goals()) ?? []
             recurring = (try? await client.recurring()) ?? []
             connectionStatus = "PostgreSQL server"
@@ -804,6 +853,12 @@ struct RemoteAPIClient {
     func addGoal(name: String, target: Double) async {
         guard let client = remoteClient else { return }
         do { try await client.createGoal(name: name, target: target); goals = (try? await client.goals()) ?? goals }
+        catch { connectionStatus = "Server unavailable — local data" }
+    }
+
+    func addBudget(categoryID: Int, limit: Double) async {
+        guard let client = remoteClient else { return }
+        do { try await client.createBudget(categoryID: categoryID, limit: limit); budgets = (try? await client.budgetStatus()) ?? budgets }
         catch { connectionStatus = "Server unavailable — local data" }
     }
 
