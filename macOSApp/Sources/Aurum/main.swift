@@ -67,6 +67,8 @@ enum Theme: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @Binding var theme: Theme
     @State private var selection = "Dashboard"
+    @State private var transactionCategory: String?
+    @State private var transactionAccount: String?
     @StateObject private var store = FinanceStore()
 
     private let navigation = [
@@ -137,8 +139,12 @@ struct ContentView: View {
 
     @ViewBuilder private var pageView: some View {
         switch selection {
-        case "Dashboard": DashboardView(theme: $theme, store: store)
-        case "Transactions": TransactionsView(store: store)
+        case "Dashboard": DashboardView(theme: $theme, store: store) { category in
+            transactionCategory = category
+            transactionAccount = nil
+            selection = "Transactions"
+        }
+        case "Transactions": TransactionsView(store: store, initialCategory: transactionCategory, initialAccount: transactionAccount)
         case "Import": ImportView(store: store)
         default: WorkspaceView(title: selection, store: store)
         }
@@ -148,6 +154,7 @@ struct ContentView: View {
 struct DashboardView: View {
     @Binding var theme: Theme
     @ObservedObject var store: FinanceStore
+    let onCategorySelected: (String) -> Void
 
     var body: some View {
         ScrollView {
@@ -193,7 +200,7 @@ struct DashboardView: View {
                         VStack(alignment: .leading, spacing: 14) {
                             Text("Spending by category").font(.headline)
                             ForEach(Array(store.categoryTotals.prefix(4).enumerated()), id: \.offset) { index, row in
-                                CategoryRow(name: row.name, value: row.amount.formatted(.currency(code: "USD")), share: store.categoryShare(row.amount), color: [.blue, .orange, .green, .purple][index])
+                                CategoryRow(name: row.name, value: row.amount.formatted(.currency(code: "USD")), share: store.categoryShare(row.amount), color: [.blue, .orange, .green, .purple][index]) { onCategorySelected(row.name) }
                             }
                             if store.categoryTotals.isEmpty { Text("No expense data loaded yet.").foregroundStyle(.secondary) }
                             Spacer(minLength: 0)
@@ -210,17 +217,31 @@ struct DashboardView: View {
 
 struct TransactionsView: View {
     @ObservedObject var store: FinanceStore
+    let initialCategory: String?
+    let initialAccount: String?
     @State private var showingAdd = false
     @State private var showingImporter = false
     @State private var search = ""
+    @State private var categoryFilter: String?
+    @State private var accountFilter: String?
     @State private var filterType: TransactionType? = nil
     @State private var page = 1
     @State private var importMessage: String?
     @AppStorage("aurum.transactions.pageSize") private var pageSize = 50
 
+    init(store: FinanceStore, initialCategory: String? = nil, initialAccount: String? = nil) {
+        self.store = store
+        self.initialCategory = initialCategory
+        self.initialAccount = initialAccount
+        _categoryFilter = State(initialValue: initialCategory)
+        _accountFilter = State(initialValue: initialAccount)
+    }
+
     private var filtered: [TransactionItem] {
         let items = store.transactions.filter { item in
             (filterType == nil || item.type == filterType) &&
+            (categoryFilter == nil || (store.categoryParents[item.categoryPrimary ?? ""] ?? item.categoryPrimary) == categoryFilter) &&
+            (accountFilter == nil || item.account == accountFilter) &&
             (search.isEmpty || item.description.localizedCaseInsensitiveContains(search) || item.account.localizedCaseInsensitiveContains(search))
         }
         return items.sorted { lhs, rhs in
@@ -258,6 +279,16 @@ struct TransactionsView: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 430)
+                Picker("Category", selection: $categoryFilter) {
+                    Text("All categories").tag(nil as String?)
+                    ForEach(store.categoryTotals, id: \.name) { row in Text(row.name).tag(Optional(row.name)) }
+                }
+                .frame(width: 170)
+                Picker("Account", selection: $accountFilter) {
+                    Text("All accounts").tag(nil as String?)
+                    ForEach(store.accounts, id: \.self) { account in Text(account).tag(Optional(account)) }
+                }
+                .frame(width: 190)
                 Picker("Rows", selection: $pageSize) {
                     Text("20").tag(20)
                     Text("50").tag(50)
@@ -271,6 +302,8 @@ struct TransactionsView: View {
             }
             .onChange(of: search) { _, _ in page = 1 }
             .onChange(of: filterType) { _, _ in page = 1 }
+            .onChange(of: categoryFilter) { _, _ in page = 1 }
+            .onChange(of: accountFilter) { _, _ in page = 1 }
             .onChange(of: pageSize) { _, _ in page = 1 }
 
             Card {
@@ -1216,9 +1249,11 @@ struct CategoryRow: View {
     let value: String
     let share: Double
     let color: Color
+    let action: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        Button(action: action) {
+          VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Circle().fill(color).frame(width: 8, height: 8)
                 Text(name).font(.subheadline)
@@ -1231,7 +1266,9 @@ struct CategoryRow: View {
                 }
             }
             .frame(height: 5)
+          }
         }
+        .buttonStyle(.plain)
     }
 }
 
