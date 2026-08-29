@@ -9,9 +9,12 @@ import { NetWorthChart } from "@/components/networth/NetWorthChart";
 import { useDashboardSummary } from "@/hooks/useDashboard";
 import { useNetWorthSummary } from "@/hooks/useNetWorth";
 import { useTransactionYears } from "@/hooks/useTransactions";
+import { useLocalStorageState } from "@/hooks/useLocalStorageState";
 import { formatCurrency, formatSignedCurrency } from "@/lib/format";
 import { useTranslation } from "@/lib/i18n";
 import type { NetWorthRange } from "@/types";
+
+const NET_WORTH_RANGE_KEY = "aurum:dashboard-capital-range";
 
 /** Share of income left over after spending (net / real_income). `null` when
  * there was no income to take a share of, rather than a misleading 0%. */
@@ -29,7 +32,7 @@ export function DashboardPage() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
-  const [netWorthRange, setNetWorthRange] = useState<NetWorthRange>("1y");
+  const [netWorthRange, setNetWorthRange] = useLocalStorageState<NetWorthRange>(NET_WORTH_RANGE_KEY, "1y");
   const { data: years } = useTransactionYears();
 
   const { data, isLoading, isError } = useDashboardSummary(year, month);

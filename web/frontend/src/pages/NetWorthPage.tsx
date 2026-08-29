@@ -11,15 +11,13 @@ import { AssetFormModal } from "@/components/networth/AssetFormModal";
 import { AlertBanner } from "@/components/insights/AlertBanner";
 import { useNetWorthSummary } from "@/hooks/useNetWorth";
 import { useAssets, useDeleteAsset } from "@/hooks/useAssets";
+import { useLocalStorageState } from "@/hooks/useLocalStorageState";
 import { useTranslation } from "@/lib/i18n";
 import type { Asset, NetWorthRange } from "@/types";
 
 export function NetWorthPage() {
   const { t } = useTranslation();
-  // Defaults to 5 years: a short window can show a dip whenever spending
-  // briefly outpaces recorded income, which reads as decline even though
-  // the long-run trend is up — 5y is long enough to make that trend visible.
-  const [range, setRange] = useState<NetWorthRange>("5y");
+  const [range, setRange] = useLocalStorageState<NetWorthRange>("aurum:net-worth-range", "5y");
   const { data: summary, isLoading: isSummaryLoading } = useNetWorthSummary(range);
   const { data: assets, isLoading: isAssetsLoading } = useAssets();
   const deleteAsset = useDeleteAsset();
