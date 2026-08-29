@@ -412,7 +412,7 @@ struct WorkspaceView: View {
     @ViewBuilder private var pageContent: some View {
         switch title {
         case "Net Worth":
-            Card { VStack(alignment: .leading, spacing: 14) { Text("Net worth needs account balances and liabilities, which are not provided by the current API.").foregroundStyle(.secondary); SummaryGrid(items: [("Net cash flow", money(store.netCashFlow)), ("Income", money(store.totalIncome)), ("Expenses", money(store.totalExpenses))]); NetWorthChart(values: store.cumulativeCashFlow).frame(height: 260) } }
+            Card { VStack(alignment: .leading, spacing: 14) { Text("Balances from connected accounts").font(.headline); SummaryGrid(items: [("Account balance", money(store.totalAccountBalance)), ("Income", money(store.totalIncome)), ("Expenses", money(store.totalExpenses))]); ForEach(store.accounts, id: \.self) { account in PageRow(label: account, value: money(store.balance(for: account)), detail: "server balance", progress: nil, color: .blue) } } }
         case "Cash Flow":
             Card { VStack(alignment: .leading, spacing: 14) { SummaryGrid(items: [("Income", money(store.totalIncome)), ("Expenses", money(store.totalExpenses)), ("Net", money(store.netCashFlow))]); Text("Monthly cash flow").font(.headline); ForEach(store.monthlyCashFlow, id: \.month) { row in PageRow(label: row.month, value: money(row.net), detail: "income (money(row.income)) · expenses (money(row.expenses))", progress: nil, color: row.net >= 0 ? .green : .orange) }; if store.monthlyCashFlow.isEmpty { Text("No transactions loaded yet.").foregroundStyle(.secondary) } } }
         case "Accounts":
@@ -426,7 +426,7 @@ struct WorkspaceView: View {
         case "Reports":
             Card { VStack(alignment: .leading, spacing: 0) { Text("Spending ranking").font(.headline).padding(.bottom, 10); ForEach(store.categoryTotals, id: \.name) { row in PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: nil, color: .blue) }; if store.categoryTotals.isEmpty { Text("No report data loaded yet.").foregroundStyle(.secondary) } } }
         case "Advice":
-            EmptyWorkspaceCard(title: "Advice will use your data", message: store.transactions.isEmpty ? "Load transactions to generate signals." : "There are not enough rules configured yet to make a reliable recommendation.")
+            if let largest = store.categoryTotals.first { VStack(alignment: .leading, spacing: 12) { AdviceCard(icon: "chart.line.downtrend.xyaxis", title: "Largest expense: \(largest.name)", message: "This category accounts for \(money(largest.amount)) of loaded expenses."); AdviceCard(icon: "percent", title: "Savings rate", message: "Current loaded cash flow leaves a savings rate of \(store.savingsRate.formatted(.percent.precision(.fractionLength(1)))).") } } else { EmptyWorkspaceCard(title: "Advice will use your data", message: "Load transactions to generate signals.") }
         case "Recurring":
             Card { VStack(alignment: .leading, spacing: 0) { Text("Recurring transactions").font(.headline).padding(.bottom, 10); ForEach(store.recurring, id: \.id) { row in PageRow(label: row.description, value: money(row.amountValue), detail: row.isDue ? "Due now · \(row.frequency)" : "\(row.frequency) · next \(row.nextDue)", progress: nil, color: .purple) }; if store.recurring.isEmpty { Text("No recurring transactions configured on the server yet.").foregroundStyle(.secondary) } } }
         case "ROI Calculator": ROIView()
@@ -729,6 +729,7 @@ struct RemoteAPIClient {
         }
     }
     func categoryShare(_ amount: Double) -> Double { totalExpenses > 0 ? amount / totalExpenses : 0 }
+    var totalAccountBalance: Double { accounts.reduce(0) { $0 + balance(for: $1) } }
     func balance(for account: String) -> Double { remoteAccountBalances[account] ?? transactions.filter { $0.account == account }.reduce(0) { $0 + $1.signedAmount } }
 
     func refreshRemote() async {
