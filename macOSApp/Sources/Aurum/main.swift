@@ -225,9 +225,14 @@ struct TransactionsView: View {
                     ForEach(filtered) { item in
                         HStack {
                             Text(item.date).frame(width: 100, alignment: .leading).foregroundStyle(.secondary)
-                            Text(item.description).frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.description)
+                                if let merchant = item.merchant, merchant != item.description {
+                                    Text(merchant).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }.frame(maxWidth: .infinity, alignment: .leading)
                             Text(item.account).frame(width: 150, alignment: .leading).foregroundStyle(.secondary)
-                            Text(item.signedAmount.formatted(.currency(code: "USD")))
+                            Text(item.signedAmount.formatted(.currency(code: item.currency ?? "USD")))
                                 .foregroundStyle(item.type == .income ? .green : .primary)
                                 .frame(width: 110, alignment: .trailing)
                         }
@@ -323,6 +328,14 @@ struct WorkspaceView: View {
 
 enum TransactionType: String, Codable { case expense, income }
 
+struct LocationInfo: Codable, Equatable {
+    let address: String?
+    let city: String?
+    let state: String?
+    let postalCode: String?
+    let country: String?
+}
+
 struct TransactionItem: Identifiable, Codable {
     let id: UUID
     let type: TransactionType
@@ -330,7 +343,46 @@ struct TransactionItem: Identifiable, Codable {
     let description: String
     let account: String
     let date: String
+    let externalID: String? = nil
+    let postedAt: String? = nil
+    let currency: String? = nil
+    let merchant: String? = nil
+    let direction: String? = nil
+    let institution: String? = nil
+    let last4: String? = nil
+    let categoryPrimary: String? = nil
+    let categoryDetailed: String? = nil
+    let pending: Bool? = nil
+    let location: LocationInfo? = nil
+    let sourceJSON: String? = nil
     var signedAmount: Double { type == .income ? amount : -amount }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, type, amount, description, account, date, externalID, postedAt, currency, merchant, direction
+        case institution, last4, categoryPrimary, categoryDetailed, pending, location, sourceJSON
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        type = try values.decodeIfPresent(TransactionType.self, forKey: .type) ?? .expense
+        amount = try values.decodeIfPresent(Double.self, forKey: .amount) ?? 0
+        description = try values.decodeIfPresent(String.self, forKey: .description) ?? "Imported transaction"
+        account = try values.decodeIfPresent(String.self, forKey: .account) ?? "Imported"
+        date = try values.decodeIfPresent(String.self, forKey: .date) ?? ""
+        externalID = try values.decodeIfPresent(String.self, forKey: .externalID)
+        postedAt = try values.decodeIfPresent(String.self, forKey: .postedAt)
+        currency = try values.decodeIfPresent(String.self, forKey: .currency)
+        merchant = try values.decodeIfPresent(String.self, forKey: .merchant)
+        direction = try values.decodeIfPresent(String.self, forKey: .direction)
+        institution = try values.decodeIfPresent(String.self, forKey: .institution)
+        last4 = try values.decodeIfPresent(String.self, forKey: .last4)
+        categoryPrimary = try values.decodeIfPresent(String.self, forKey: .categoryPrimary)
+        categoryDetailed = try values.decodeIfPresent(String.self, forKey: .categoryDetailed)
+        pending = try values.decodeIfPresent(Bool.self, forKey: .pending)
+        location = try values.decodeIfPresent(LocationInfo.self, forKey: .location)
+        sourceJSON = try values.decodeIfPresent(String.self, forKey: .sourceJSON)
+    }
 }
 
 @MainActor final class FinanceStore: ObservableObject {
@@ -370,7 +422,7 @@ struct TransactionItem: Identifiable, Codable {
             let amount = Self.parseAmount(rawAmount)
             guard let value = amount, value != 0 else { continue }
             let type = typeIndex.flatMap { TransactionType(rawValue: row[$0].lowercased()) } ?? (value >= 0 ? .income : .expense)
-            imported.append(TransactionItem(id: UUID(), type: type, amount: abs(value), description: row[descriptionIndex], account: accountIndex.map { row[$0] } ?? "Imported", date: row[dateIndex]))
+            imported.append(TransactionItem(id: UUID(), type: type, amount: abs(value), description: row[descriptionIndex], account: accountIndex.map { row[$0] } ?? "Imported", date: row[dateIndex], currency: "USD"))
         }
         transactions.insert(contentsOf: imported, at: 0)
         return imported.count
@@ -433,13 +485,35 @@ enum JSONImporter {
         let rawType = string(value(record, keys: ["direction", "type"]))?.lowercased()
         if rawType == "credit_card_payment" || rawType == "card_payment" { return nil }
         let income = ["credit", "income", "refund", "inflow", "deposit"].contains(rawType) || (rawType == nil && amount < 0)
+        let accountObject = record["account"] as? Record
+        let categoryObject = record["category"] as? Record ?? record["personal_finance_category"] as? Record
+        let locationObject = record["location"] as? Record
         let description = string(value(record, keys: ["description", "memo", "details", "original_description", "raw_description", "transaction_description"]))
             ?? string(value(record, keys: ["merchant", "merchant_name", "payee", "counterparty", "vendor", "store", "name"]))
             ?? "Imported transaction"
-        let account = string(value(record, keys: ["account_name", "account", "card_name", "card"]))
-            ?? (record["account"] as? Record).flatMap { string(value($0, keys: ["name", "id"])) }
+        let account = string(value(record, keys: ["account_name", "card_name", "card"]))
+            ?? accountObject.flatMap { string(value($0, keys: ["name", "id"])) }
             ?? "Imported"
-        return TransactionItem(id: UUID(), type: income ? .income : .expense, amount: abs(amount), description: description, account: account, date: String(string(rawDate) ?? "").prefix(10).description)
+        let sourceJSON = (try? JSONSerialization.data(withJSONObject: record)).flatMap { String(data: $0, encoding: .utf8) }
+        let location = locationObject.map {
+            LocationInfo(address: string(value($0, keys: ["address"])), city: string(value($0, keys: ["city"])), state: string(value($0, keys: ["state"])), postalCode: string(value($0, keys: ["postal_code", "postalCode"])), country: string(value($0, keys: ["country"])))
+        }
+        return TransactionItem(
+            id: UUID(), type: income ? .income : .expense, amount: abs(amount), description: description,
+            account: account, date: String(string(rawDate) ?? "").prefix(10).description,
+            externalID: string(value(record, keys: ["id", "transaction_id", "transactionId", "external_id", "reference", "reference_number"])),
+            postedAt: string(value(record, keys: ["posted_at", "posted_datetime", "posting_date"])),
+            currency: string(value(record, keys: ["currency", "currency_code", "iso_currency_code"])) ?? accountObject.flatMap { string(value($0, keys: ["currency"])) },
+            merchant: string(value(record, keys: ["merchant", "merchant_name", "payee", "counterparty", "vendor", "store"])),
+            direction: rawType,
+            institution: string(value(record, keys: ["bank", "institution", "institution_name", "provider"])) ?? accountObject.flatMap { string(value($0, keys: ["institution", "bank"])) },
+            last4: string(value(record, keys: ["last4", "last_4", "mask", "account_mask", "card_last4"])) ?? accountObject.flatMap { string(value($0, keys: ["last4", "last_4"])) },
+            categoryPrimary: string(value(categoryObject ?? [:], keys: ["primary", "personal_finance_category_primary", "name"])) ?? string(value(record, keys: ["category_name", "personal_finance_category_primary"])),
+            categoryDetailed: string(value(categoryObject ?? [:], keys: ["detailed", "personal_finance_category_detailed"])),
+            pending: (value(record, keys: ["pending"]) as? NSNumber)?.boolValue,
+            location: location,
+            sourceJSON: sourceJSON
+        )
     }
 
     private static func value(_ record: Record, keys: [String]) -> Any? {
