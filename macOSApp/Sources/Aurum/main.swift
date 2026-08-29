@@ -68,6 +68,7 @@ struct ContentView: View {
     @Binding var theme: Theme
     @State private var selection = "Dashboard"
     @State private var transactionCategory: String?
+    @State private var transactionSubcategory: String?
     @State private var transactionAccount: String?
     @State private var transactionMonth: String?
     @StateObject private var store = FinanceStore()
@@ -146,15 +147,16 @@ struct ContentView: View {
             transactionMonth = month
             selection = "Transactions"
         }
-        case "Transactions": TransactionsView(store: store, initialCategory: transactionCategory, initialAccount: transactionAccount, initialMonth: transactionMonth)
+        case "Transactions": TransactionsView(store: store, initialCategory: transactionCategory, initialSubcategory: transactionSubcategory, initialAccount: transactionAccount, initialMonth: transactionMonth)
         case "Import": ImportView(store: store)
         default: WorkspaceView(title: selection, store: store, theme: $theme) { account in
             transactionAccount = account
             transactionCategory = nil
             transactionMonth = nil
             selection = "Transactions"
-        } onCategorySelected: { category in
+        } onCategorySelected: { category, subcategory in
             transactionCategory = category
+            transactionSubcategory = subcategory
             transactionAccount = nil
             transactionMonth = nil
             selection = "Transactions"
@@ -241,6 +243,7 @@ struct DashboardView: View {
 struct TransactionsView: View {
     @ObservedObject var store: FinanceStore
     let initialCategory: String?
+    let initialSubcategory: String?
     let initialAccount: String?
     let initialMonth: String?
     @State private var showingAdd = false
@@ -255,13 +258,14 @@ struct TransactionsView: View {
     @State private var importMessage: String?
     @AppStorage("aurum.transactions.pageSize") private var pageSize = 50
 
-    init(store: FinanceStore, initialCategory: String? = nil, initialAccount: String? = nil, initialMonth: String? = nil) {
+    init(store: FinanceStore, initialCategory: String? = nil, initialSubcategory: String? = nil, initialAccount: String? = nil, initialMonth: String? = nil) {
         self.store = store
         self.initialCategory = initialCategory
+        self.initialSubcategory = initialSubcategory
         self.initialAccount = initialAccount
         self.initialMonth = initialMonth
         _categoryFilter = State(initialValue: initialCategory)
-        _subcategoryFilter = State(initialValue: nil)
+        _subcategoryFilter = State(initialValue: initialSubcategory)
         _accountFilter = State(initialValue: initialAccount)
         _monthFilter = State(initialValue: initialMonth)
     }
@@ -543,7 +547,7 @@ struct WorkspaceView: View {
     @ObservedObject var store: FinanceStore
     @Binding var theme: Theme
     let onAccountSelected: (String) -> Void
-    let onCategorySelected: (String) -> Void
+    let onCategorySelected: (String, String?) -> Void
     let onMonthSelected: (String) -> Void
     @State private var reportMonth = FinanceStore.currentMonthKey
     var body: some View {
@@ -568,13 +572,13 @@ struct WorkspaceView: View {
         case "Accounts":
             Card { VStack(alignment: .leading, spacing: 12) { ForEach(store.accountGroups, id: \.type) { group in VStack(alignment: .leading, spacing: 0) { Text(group.title).font(.headline).padding(.bottom, 4); ForEach(group.accounts, id: \.self) { account in Button { onAccountSelected(account) } label: { PageRow(label: account, value: money(store.balance(for: account)), detail: "USD account", progress: nil, color: group.type == "credit_card" ? .red : .blue) }.buttonStyle(.plain) } } } } }
         case "Categories":
-            Card { VStack(alignment: .leading, spacing: 0) { Text("Expense categories").font(.headline).padding(.bottom, 10); ForEach(store.categoryTotals, id: \.name) { row in Button { onCategorySelected(row.name) } label: { PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: store.categoryShare(row.amount), color: .orange) }.buttonStyle(.plain) }; if store.categoryTotals.isEmpty { Text("No categorized expenses loaded yet.").foregroundStyle(.secondary) } } }
+            Card { VStack(alignment: .leading, spacing: 0) { Text("Expense categories").font(.headline).padding(.bottom, 10); ForEach(store.categories.filter { $0.kind == "expense" && $0.parentID == nil }, id: \.id) { parent in Button { onCategorySelected(parent.name, nil) } label: { PageRow(label: parent.name, value: money(store.categoryTotals.first(where: { $0.name == parent.name })?.amount ?? 0), detail: "loaded expenses", progress: store.categoryShare(store.categoryTotals.first(where: { $0.name == parent.name })?.amount ?? 0), color: .orange) }.buttonStyle(.plain); ForEach(store.categories.filter { $0.kind == "expense" && $0.parentID == parent.id }, id: \.id) { child in Button { onCategorySelected(parent.name, child.name) } label: { PageRow(label: "  ↳ \(child.name)", value: money(store.categoryAmount(child.name)), detail: "subcategory", progress: nil, color: .blue) }.buttonStyle(.plain) } }; if store.categoryTotals.isEmpty { Text("No categorized expenses loaded yet.").foregroundStyle(.secondary) } } }
         case "Budgets":
             BudgetsView(store: store)
         case "Goals":
             GoalsView(store: store)
         case "Reports":
-            Card { VStack(alignment: .leading, spacing: 0) { HStack { Text("Spending ranking").font(.headline); Spacer(); Picker("Month", selection: $reportMonth) { ForEach(store.availableMonths, id: \.self) { month in Text(month).tag(month) } }.frame(width: 120) }; ForEach(store.categoryTotals(forMonth: reportMonth), id: \.name) { row in Button { onCategorySelected(row.name) } label: { PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: nil, color: .blue) }.buttonStyle(.plain) }; if store.categoryTotals(forMonth: reportMonth).isEmpty { Text("No report data loaded yet.").foregroundStyle(.secondary) } } }
+            Card { VStack(alignment: .leading, spacing: 0) { HStack { Text("Spending ranking").font(.headline); Spacer(); Picker("Month", selection: $reportMonth) { ForEach(store.availableMonths, id: \.self) { month in Text(month).tag(month) } }.frame(width: 120) }; ForEach(store.categoryTotals(forMonth: reportMonth), id: \.name) { row in Button { onCategorySelected(row.name, nil) } label: { PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: nil, color: .blue) }.buttonStyle(.plain) }; if store.categoryTotals(forMonth: reportMonth).isEmpty { Text("No report data loaded yet.").foregroundStyle(.secondary) } } }
         case "Advice":
             if let largest = store.categoryTotals.first { VStack(alignment: .leading, spacing: 12) { AdviceCard(icon: "chart.line.downtrend.xyaxis", title: "Largest expense: \(largest.name)", message: "This category accounts for \(money(largest.amount)) of loaded expenses."); AdviceCard(icon: "percent", title: "Savings rate", message: "Current loaded cash flow leaves a savings rate of \(store.savingsRate.formatted(.percent.precision(.fractionLength(1)))).") } } else { EmptyWorkspaceCard(title: "Advice will use your data", message: "Load transactions to generate signals.") }
         case "Recurring":
@@ -1022,6 +1026,7 @@ struct RemoteAPIClient {
             .map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }) }
             .sorted { $0.amount > $1.amount }
     }
+    func categoryAmount(_ name: String) -> Double { transactions.filter { $0.type == .expense && $0.categoryPrimary == name }.reduce(0) { $0 + $1.amount } }
     var monthlySpend: Double { transactions.filter { $0.type == .expense }.reduce(0) { $0 + $1.amount } }
     var totalIncome: Double { transactions.filter { $0.type == .income }.reduce(0) { $0 + $1.amount } }
     var totalExpenses: Double { transactions.filter { $0.type == .expense }.reduce(0) { $0 + $1.amount } }
