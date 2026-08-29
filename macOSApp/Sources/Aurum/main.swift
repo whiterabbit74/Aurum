@@ -160,6 +160,7 @@ struct DashboardView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
+                    ConnectionBadge(status: store.connectionStatus, count: store.transactions.count)
                     Picker("Theme", selection: $theme) {
                         ForEach(Theme.allCases) { item in
                             Text(item.label).tag(item)
@@ -1136,6 +1137,22 @@ struct MetricCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+struct ConnectionBadge: View {
+    let status: String
+    let count: Int
+    private var color: Color {
+        if status == "PostgreSQL server" { return .green }
+        if status.hasPrefix("Connecting") { return .orange }
+        return .red
+    }
+    var body: some View {
+        Label("\(status) · \(count)", systemImage: "circle.fill")
+            .font(.caption)
+            .foregroundStyle(color)
+            .help("Data source and loaded transaction count")
     }
 }
 
