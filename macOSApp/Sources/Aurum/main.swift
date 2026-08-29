@@ -422,9 +422,36 @@ struct WorkspaceView: View {
 
 struct PageHeader: View { let title: String; let subtitle: String; var body: some View { VStack(alignment: .leading, spacing: 5) { Text(title).font(.system(size: 28, weight: .semibold, design: .rounded)); Text(subtitle).foregroundStyle(.secondary) } } }
 
-struct SummaryGrid: View { let items: [(String, String)]; var body: some View { HStack { ForEach(items.indices, id: \.self) { index in VStack(alignment: .leading, spacing: 5) { Text(items[index].0).font(.caption).foregroundStyle(.secondary); Text(items[index].1).font(.title3.weight(.semibold)) }; if index < items.count - 1 { Spacer() } } } }
+struct SummaryGrid: View {
+    let items: [(String, String)]
+    var body: some View {
+        HStack {
+            ForEach(items.indices, id: \.self) { index in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(items[index].0).font(.caption).foregroundStyle(.secondary)
+                    Text(items[index].1).font(.title3.weight(.semibold))
+                }
+                if index < items.count - 1 { Spacer() }
+            }
+        }
+    }
+}
 
-struct PageRow: View { let label: String; let value: String; let detail: String; let progress: Double?; let color: Color; var body: some View { VStack(alignment: .leading, spacing: 6) { HStack { Text(label).font(.subheadline.weight(.medium)); Spacer(); Text(value).font(.subheadline); Text(detail).font(.caption).foregroundStyle(.secondary) }; if let progress { ProgressView(value: progress).tint(color) }; Divider() }.padding(.vertical, 9) } }
+struct PageRow: View {
+    let label: String
+    let value: String
+    let detail: String
+    let progress: Double?
+    let color: Color
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack { Text(label).font(.subheadline.weight(.medium)); Spacer(); Text(value).font(.subheadline); Text(detail).font(.caption).foregroundStyle(.secondary) }
+            if let progress { ProgressView(value: progress).tint(color) }
+            Divider()
+        }
+        .padding(.vertical, 9)
+    }
+}
 
 struct AdviceCard: View { let icon: String; let title: String; let message: String; var body: some View { Card { Label(title, systemImage: icon).font(.headline); Text(message).foregroundStyle(.secondary).padding(.top, 4) } } }
 
@@ -520,6 +547,9 @@ struct TransactionItem: Identifiable, Codable {
         }
     }
     var monthlySpend: Double { transactions.filter { $0.type == .expense }.reduce(0) { $0 + $1.amount } }
+    var totalIncome: Double { transactions.filter { $0.type == .income }.reduce(0) { $0 + $1.amount } }
+    var totalExpenses: Double { transactions.filter { $0.type == .expense }.reduce(0) { $0 + $1.amount } }
+    func balance(for account: String) -> Double { transactions.filter { $0.account == account }.reduce(0) { $0 + $1.signedAmount } }
 
     func add(type: TransactionType, amount: Double, description: String, account: String, date: Date) {
         transactions.insert(TransactionItem(id: UUID(), type: type, amount: amount, description: description, account: account, date: Self.isoDate.string(from: date)), at: 0)
