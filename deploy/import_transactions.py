@@ -25,6 +25,7 @@ def api(path: str, method: str = "GET", payload: object | None = None) -> object
     token = base64.b64encode(f"{API_USER}:{API_PASSWORD}".encode()).decode()
     request.add_header("Authorization", f"Basic {token}")
     request.add_header("Content-Type", "application/json")
+    request.add_header("User-Agent", "Aurum-deploy-import/1.0")
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
             return json.load(response)
