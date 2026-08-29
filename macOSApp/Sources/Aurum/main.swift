@@ -406,7 +406,7 @@ struct WorkspaceView: View {
     }
 
     private var pageSubtitle: String {
-        ["Net Worth": "Track total capital and asset allocation.", "Cash Flow": "See income and expenses month by month.", "Accounts": "Manage balances across your accounts.", "Categories": "Organize spending and income categories.", "Budgets": "Keep spending aligned with your monthly limits.", "Goals": "Track progress toward your savings goals.", "Reports": "Understand where your money goes.", "Advice": "Rules-based signals from your financial activity.", "ROI Calculator": "Estimate payback and annual return.", "Recurring": "Keep recurring bills and subscriptions visible.", "Settings": "Control local workspace preferences."][title] ?? "Aurum workspace"
+        ["Net Worth": "Track total capital and asset allocation.", "Cash Flow": "See income and expenses month by month.", "Accounts": "Manage balances across your accounts.", "Categories": "Organize spending and income categories.", "Budgets": "Keep spending aligned with your monthly limits.", "Goals": "Track progress toward your savings goals.", "Reports": "Understand where your money goes.", "Advice": "Rules-based signals from your financial activity.", "ROI Calculator": "Estimate payback and annual return.", "Recurring": "Keep recurring bills and subscriptions visible.", "Settings": "Manage the remote connection and imports."][title] ?? "Aurum workspace"
     }
 
     @ViewBuilder private var pageContent: some View {
@@ -683,7 +683,7 @@ struct RemoteAPIClient {
     private static let storageKey = "aurum.transactions"
     private static let seed: [TransactionItem] = []
     @Published var accounts: [String]
-    @Published var connectionStatus = "Local data"
+    @Published var connectionStatus = "Connecting to server…"
     @Published var budgets: [RemoteBudgetStatus] = []
     @Published var goals: [RemoteGoal] = []
     @Published var recurring: [RemoteRecurring] = []
@@ -730,7 +730,7 @@ struct RemoteAPIClient {
     func balance(for account: String) -> Double { transactions.filter { $0.account == account }.reduce(0) { $0 + $1.signedAmount } }
 
     func refreshRemote() async {
-        guard let client = remoteClient else { return }
+        guard let client = remoteClient else { connectionStatus = "Server unavailable — local data"; return }
         do {
             let remoteAccounts = try await client.accounts()
             remoteAccountIDs = Dictionary(uniqueKeysWithValues: remoteAccounts.map { ($0.name, $0.id) })
