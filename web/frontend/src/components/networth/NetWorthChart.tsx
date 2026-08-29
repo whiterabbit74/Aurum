@@ -55,6 +55,7 @@ export function NetWorthChart({ summary, isLoading, range, onRangeChange }: NetW
   const isPositive = summary ? Number(summary.change_amount) >= 0 : true;
   const trendColor = isPositive ? "var(--success)" : "var(--danger)";
   const chartData = summary?.series.map((point) => ({ date: point.date, value: Number(point.value) })) ?? [];
+  const hasChartData = chartData.some((point) => point.value !== 0);
   const yearTicks = computeYearTicks(chartData.map((point) => point.date));
 
   return (
@@ -81,7 +82,7 @@ export function NetWorthChart({ summary, isLoading, range, onRangeChange }: NetW
       </CardHeader>
       <CardContent>
         <div className="h-56 w-full sm:h-64">
-          {isLoading || chartData.length === 0 ? (
+          {isLoading || !hasChartData ? (
             <div className="flex h-full items-center justify-center text-sm text-text-muted">
               {isLoading ? t("common.loading") : t("netWorth.noChartData")}
             </div>
