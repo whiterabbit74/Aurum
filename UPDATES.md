@@ -10,3 +10,4 @@
 - Added populated workspace screens for Net Worth, Accounts, Budgets, Goals, Reports, and Settings.
 - Added JSON transaction import with bank/export shape normalization, field aliases, direction handling, and credit-card payment filtering.
 - Removed seeded demo transactions; new installations now start with an empty transaction list.
+- Implemented all Aurum workspace pages, fixed persistent sidebar width, and added scrolling to Transactions.
