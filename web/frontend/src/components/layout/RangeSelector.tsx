@@ -13,6 +13,7 @@ export function RangeSelector({ value, onChange }: RangeSelectorProps) {
     { value: "30d", label: "30D" },
     { value: "90d", label: "90D" },
     { value: "1y", label: "1Y" },
+    { value: "3y", label: "3Y" },
     { value: "5y", label: "5Y" },
     { value: "all", label: t("common.allShort") },
   ];

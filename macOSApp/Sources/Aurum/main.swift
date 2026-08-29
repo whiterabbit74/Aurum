@@ -175,6 +175,7 @@ struct DashboardView: View {
     @ObservedObject var store: FinanceStore
     let onCategorySelected: (String, String) -> Void
     @State private var selectedMonth = FinanceStore.currentMonthKey
+    @State private var capitalRange = "1y"
 
     var body: some View {
         ScrollView {
@@ -212,7 +213,13 @@ struct DashboardView: View {
                             HStack {
                                 Text("Capital").font(.headline)
                                 Spacer()
-                                Text("Estimated from account balances").font(.caption).foregroundStyle(.secondary)
+                                Picker("Capital period", selection: $capitalRange) {
+                                    ForEach(["30d", "90d", "1y", "3y", "5y", "all"], id: \.self) { range in
+                                        Text(range.uppercased()).tag(range)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .frame(width: 300)
                             }
                             NetWorthChart(values: store.capitalHistory)
                                 .frame(height: 260)
@@ -236,6 +243,9 @@ struct DashboardView: View {
             }
             .padding(30)
             .frame(maxWidth: 1180, alignment: .leading)
+        }
+        .onChange(of: capitalRange) { _, range in
+            Task { await store.refreshCapital(range: range) }
         }
     }
 }
@@ -1081,6 +1091,11 @@ struct RemoteAPIClient {
     var totalAccountBalance: Double { accounts.reduce(0) { $0 + balance(for: $1) } }
     func balance(for account: String) -> Double { remoteAccountBalances[account] ?? transactions.filter { $0.account == account }.reduce(0) { $0 + $1.signedAmount } }
 
+    func refreshCapital(range: String) async {
+        guard let client = remoteClient, let netWorth = try? await client.netWorth(range: range) else { return }
+        remoteCapitalHistory = netWorth.series.map { ($0.date, Double($0.value) ?? 0) }
+    }
+
     func refreshRemote() async {
         guard let client = remoteClient else { connectionStatus = "Server unavailable — local data"; return }
         do {
@@ -1101,9 +1116,7 @@ struct RemoteAPIClient {
             }
             goals = (try? await client.goals()) ?? []
             recurring = (try? await client.recurring()) ?? []
-            if let netWorth = try? await client.netWorth(range: "1y") {
-                remoteCapitalHistory = netWorth.series.map { ($0.date, Double($0.value) ?? 0) }
-            }
+            await refreshCapital(range: "1y")
             assets = (try? await client.assets()) ?? assets
             connectionStatus = "PostgreSQL server"
         } catch { connectionStatus = "Server unavailable — local data" }
