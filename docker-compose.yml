@@ -15,6 +15,7 @@ services:
       retries: 10
 
   backend:
+    image: ${AURUM_BACKEND_IMAGE:-aurum-backend}
     build: ./backend
     restart: unless-stopped
     environment:
@@ -30,6 +31,7 @@ services:
         condition: service_healthy
 
   web:
+    image: ${AURUM_WEB_IMAGE:-aurum-web}
     build:
       context: ./frontend
       # Vite paths are set at build time so the same image works at / or under a subpath.

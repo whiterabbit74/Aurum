@@ -22,6 +22,9 @@ id_ed25519
 *.dump
 *.sqlite3
 aurum-backup-*.json
+*.pgdump
+*.dump
+backups/
 
 # Python
 __pycache__/
@@ -56,3 +59,5 @@ UPDATES.md
 .build/
 *.app/
 build_macos.log
+deploy/*.log
+deploy/.env*
