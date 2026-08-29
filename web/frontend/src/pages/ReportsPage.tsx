@@ -31,6 +31,7 @@ export function ReportsPage() {
   const { data: categories } = useCategories();
   const { data: years } = useTransactionYears();
   const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [categoryParentId, setCategoryParentId] = useState<number | null>(null);
   const [range, setRange] = useState<RangePreset>("all");
   const [customRange, setCustomRange] = useState<CustomYearRange>({
     fromYear: now.getFullYear(),
@@ -42,10 +43,17 @@ export function ReportsPage() {
   const [modalOpen, setModalOpen] = useState(false);
 
   useEffect(() => {
-    if (categoryId === null && categories && categories.length > 0) {
-      const firstExpense = categories.find((category) => category.kind === "expense");
-      setCategoryId((firstExpense ?? categories[0]).id);
+    if (!categories || categories.length === 0) return;
+    if (categoryId === null) {
+      const firstExpense = categories.find((category) => category.kind === "expense" && category.parent_id === null);
+      if (firstExpense) {
+        setCategoryId(firstExpense.id);
+        setCategoryParentId(firstExpense.id);
+      }
+      return;
     }
+    const selected = categories.find((category) => category.id === categoryId);
+    if (selected) setCategoryParentId(selected.parent_id ?? selected.id);
   }, [categories, categoryId]);
 
   const { startDate, endDate } = computeRange(range, customRange);
@@ -61,8 +69,10 @@ export function ReportsPage() {
   });
   const deleteTransaction = useDeleteTransaction();
 
-  const expenseCategories = categories?.filter((category) => category.kind === "expense") ?? [];
-  const incomeCategories = categories?.filter((category) => category.kind === "income") ?? [];
+  const expenseCategories = categories?.filter((category) => category.kind === "expense" && category.parent_id === null) ?? [];
+  const subcategories = categoryParentId === null
+    ? []
+    : categories?.filter((category) => category.kind === "expense" && category.parent_id === categoryParentId) ?? [];
   const totalPages = transactions ? Math.max(1, Math.ceil(transactions.total / PAGE_SIZE)) : 1;
 
   function handleEdit(transaction: Transaction) {
@@ -83,9 +93,11 @@ export function ReportsPage() {
           <Label htmlFor="report-category">{t("reports.categoryLabel")}</Label>
           <Select
             id="report-category"
-            value={categoryId ?? ""}
+            value={categoryParentId ?? ""}
             onChange={(event) => {
-              setCategoryId(Number(event.target.value));
+              const id = event.target.value ? Number(event.target.value) : null;
+              setCategoryParentId(id);
+              setCategoryId(id);
               setPage(1);
             }}
           >
@@ -98,16 +110,24 @@ export function ReportsPage() {
                 ))}
               </optgroup>
             )}
-            {incomeCategories.length > 0 && (
-              <optgroup label={t("reports.incomeGroup")}>
-                {incomeCategories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {translateCategoryName(category.name)}
-                  </option>
-                ))}
-              </optgroup>
-            )}
           </Select>
+          {categoryParentId !== null && (
+            <Select
+              aria-label={t("transactions.subcategory")}
+              value={categoryId !== categoryParentId ? categoryId ?? "" : ""}
+              onChange={(event) => {
+                setCategoryId(event.target.value ? Number(event.target.value) : categoryParentId);
+                setPage(1);
+              }}
+            >
+              <option value="">{t("transactions.allSubcategories")}</option>
+              {subcategories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {translateCategoryName(category.name)}
+                </option>
+              ))}
+            </Select>
+          )}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <PillSelector
