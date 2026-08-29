@@ -46,6 +46,7 @@ export function TransactionsPage() {
   const [month, setMonth] = useState(() => parseMonthParam(searchParams.get("month"), now.getMonth() + 1));
   const [type, setType] = useState<TransactionType | "">("");
   const [categoryId, setCategoryId] = useState<string>(() => searchParams.get("category_id") ?? "");
+  const [accountId] = useState<string>(() => searchParams.get("account_id") ?? "");
   const [tagId, setTagId] = useState<string>("");
   const [sort, setSort] = useState<TransactionSort>("date_desc");
   const [page, setPage] = useState(1);
@@ -85,6 +86,7 @@ export function TransactionsPage() {
     search: isSearching ? search : undefined,
     type: type || undefined,
     category_id: categoryId ? Number(categoryId) : undefined,
+    account_id: accountId ? Number(accountId) : undefined,
     tag_id: tagId ? Number(tagId) : undefined,
     sort,
     page,
