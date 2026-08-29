@@ -54,3 +54,4 @@ volumes:
 networks:
   default:
     name: ${AURUM_DOCKER_NETWORK:-aurum_default}
+    external: ${AURUM_EXTERNAL_NETWORK:-false}
