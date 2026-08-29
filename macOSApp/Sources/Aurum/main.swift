@@ -320,12 +320,21 @@ struct TransactionItem: Identifiable, Codable {
 }
 
 @MainActor final class FinanceStore: ObservableObject {
-    @Published var transactions: [TransactionItem] = [
+    @Published var transactions: [TransactionItem] { didSet { save() } }
+    private static let storageKey = "aurum.transactions"
+    private static let seed: [TransactionItem] = [
         TransactionItem(id: UUID(), type: .income, amount: 8_240, description: "Salary", account: "Checking", date: "2026-08-01"),
         TransactionItem(id: UUID(), type: .expense, amount: 2_100, description: "Rent", account: "Checking", date: "2026-08-02"),
         TransactionItem(id: UUID(), type: .expense, amount: 184.50, description: "Groceries", account: "Credit Card", date: "2026-08-06")
     ]
     let accounts = ["Checking", "Savings", "Credit Card"]
+    init() {
+        if let data = UserDefaults.standard.data(forKey: Self.storageKey), let saved = try? JSONDecoder().decode([TransactionItem].self, from: data) {
+            transactions = saved
+        } else {
+            transactions = Self.seed
+        }
+    }
     var monthlySpend: Double { transactions.filter { $0.type == .expense }.reduce(0) { $0 + $1.amount } }
 
     func add(type: TransactionType, amount: Double, description: String, account: String, date: Date) {
@@ -344,13 +353,28 @@ struct TransactionItem: Identifiable, Codable {
         var imported: [TransactionItem] = []
         for row in rows.dropFirst() where row.count >= headers.count {
             let rawAmount = row[amountIndex].trimmingCharacters(in: .whitespacesAndNewlines)
-            let amount = Double(rawAmount.replacingOccurrences(of: ",", with: ".").replacingOccurrences(of: " ", with: ""))
+            let amount = Self.parseAmount(rawAmount)
             guard let value = amount, value != 0 else { continue }
             let type = typeIndex.flatMap { TransactionType(rawValue: row[$0].lowercased()) } ?? (value >= 0 ? .income : .expense)
             imported.append(TransactionItem(id: UUID(), type: type, amount: abs(value), description: row[descriptionIndex], account: accountIndex.map { row[$0] } ?? "Imported", date: row[dateIndex]))
         }
         transactions.insert(contentsOf: imported, at: 0)
         return imported.count
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(transactions) { UserDefaults.standard.set(data, forKey: Self.storageKey) }
+    }
+
+    private static func parseAmount(_ raw: String) -> Double? {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: " ", with: "")
+        let comma = value.lastIndex(of: ",")
+        let dot = value.lastIndex(of: ".")
+        if let comma, let dot {
+            if comma > dot { value = value.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".") }
+            else { value = value.replacingOccurrences(of: ",", with: "") }
+        } else if comma != nil { value = value.replacingOccurrences(of: ",", with: ".") }
+        return Double(value)
     }
 
     private static let isoDate: DateFormatter = { let formatter = DateFormatter(); formatter.dateFormat = "yyyy-MM-dd"; return formatter }()
