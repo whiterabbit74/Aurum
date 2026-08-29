@@ -420,15 +420,15 @@ struct WorkspaceView: View {
         case "Categories":
             Card { VStack(alignment: .leading, spacing: 0) { Text("Expense categories").font(.headline).padding(.bottom, 10); ForEach(store.categoryTotals, id: \.name) { row in PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: store.categoryShare(row.amount), color: .orange) }; if store.categoryTotals.isEmpty { Text("No categorized expenses loaded yet.").foregroundStyle(.secondary) } } }
         case "Budgets":
-            EmptyWorkspaceCard(title: "Budgets are not configured", message: "The server currently provides transactions and accounts, but no budget records.")
+            Card { VStack(alignment: .leading, spacing: 0) { Text("Monthly budgets").font(.headline).padding(.bottom, 10); ForEach(store.budgets, id: \.budgetID) { row in PageRow(label: row.categoryName, value: "\(money(row.spentValue)) of \(money(row.limit))", detail: row.percent >= 100 ? "Over budget" : "On track", progress: min(row.percent / 100, 1), color: row.percent >= 100 ? .orange : .green) }; if store.budgets.isEmpty { Text("No budgets configured on the server yet.").foregroundStyle(.secondary) } } }
         case "Goals":
-            EmptyWorkspaceCard(title: "Goals are not configured", message: "Add goal support to the server before showing progress here.")
+            Card { VStack(alignment: .leading, spacing: 0) { Text("Savings goals").font(.headline).padding(.bottom, 10); ForEach(store.goals, id: \.id) { row in PageRow(label: row.name, value: "\(money(row.current)) of \(money(row.target))", detail: row.percent >= 100 ? "Reached" : "Remaining \(money(row.remainingValue))", progress: min(row.percent / 100, 1), color: .green) }; if store.goals.isEmpty { Text("No goals configured on the server yet.").foregroundStyle(.secondary) } } }
         case "Reports":
             Card { VStack(alignment: .leading, spacing: 0) { Text("Spending ranking").font(.headline).padding(.bottom, 10); ForEach(store.categoryTotals, id: \.name) { row in PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: nil, color: .blue) }; if store.categoryTotals.isEmpty { Text("No report data loaded yet.").foregroundStyle(.secondary) } } }
         case "Advice":
             EmptyWorkspaceCard(title: "Advice will use your data", message: store.transactions.isEmpty ? "Load transactions to generate signals." : "There are not enough rules configured yet to make a reliable recommendation.")
         case "Recurring":
-            EmptyWorkspaceCard(title: "Recurring transactions are not detected", message: "The current API does not expose recurring transaction rules yet.")
+            Card { VStack(alignment: .leading, spacing: 0) { Text("Recurring transactions").font(.headline).padding(.bottom, 10); ForEach(store.recurring, id: \.id) { row in PageRow(label: row.description, value: money(row.amountValue), detail: row.isDue ? "Due now · \(row.frequency)" : "\(row.frequency) · next \(row.nextDue)", progress: nil, color: .purple) }; if store.recurring.isEmpty { Text("No recurring transactions configured on the server yet.").foregroundStyle(.secondary) } } }
         case "ROI Calculator": ROIView()
         case "Settings": Card { VStack(alignment: .leading, spacing: 14) { Label("Remote PostgreSQL", systemImage: "server.rack").font(.headline); Text("Transactions are loaded from and saved to the configured Aurum FastAPI server. The API password is kept in the macOS Keychain.").foregroundStyle(.secondary); HStack { Text(store.connectionStatus).font(.caption).foregroundStyle(.secondary); Spacer(); Button("Refresh connection") { Task { await store.refreshRemote() } }.buttonStyle(.bordered) }; Label("Import formats", systemImage: "doc.badge.gearshape").font(.headline); Text("CSV and normalized JSON exports are supported. Unknown JSON fields are retained by the server importer.").foregroundStyle(.secondary) } }
         default: EmptyView()
@@ -590,6 +590,10 @@ struct RemoteTransactionPage: Decodable {
 }
 
 struct RemoteBulkResult: Decodable { let created: Int }
+struct RemoteBudgetStatus: Decodable { let budgetID: Int; let categoryName: String; let monthlyLimit: String; let spent: String; let percent: Double; var limit: Double { Double(monthlyLimit) ?? 0 }; var spentValue: Double { Double(spent) ?? 0 }; private enum CodingKeys: String, CodingKey { case budgetID = "budget_id", categoryName = "category_name", monthlyLimit = "monthly_limit", spent, percent } }
+struct RemoteBudgetStatusResponse: Decodable { let items: [RemoteBudgetStatus] }
+struct RemoteGoal: Decodable { let id: Int; let name: String; let targetAmount: String; let currentAmount: String; let remaining: String; let percent: Double; var target: Double { Double(targetAmount) ?? 0 }; var current: Double { Double(currentAmount) ?? 0 }; var remainingValue: Double { Double(remaining) ?? 0 }; private enum CodingKeys: String, CodingKey { case id, name, targetAmount = "target_amount", currentAmount = "current_amount", remaining, percent } }
+struct RemoteRecurring: Decodable { let id: Int; let description: String; let amount: String; let frequency: String; let nextDueDate: String; let isDue: Bool; var amountValue: Double { Double(amount) ?? 0 }; var nextDue: String { String(nextDueDate.prefix(10)) }; private enum CodingKeys: String, CodingKey { case id, description, amount, frequency, nextDueDate = "next_due_date", isDue = "is_due" } }
 struct RemoteCreatePayload: Encodable, Sendable {
     let accountID: Int
     let categoryID: Int?
@@ -657,6 +661,10 @@ struct RemoteAPIClient {
         return result
     }
 
+    func budgetStatus() async throws -> [RemoteBudgetStatus] { let response: RemoteBudgetStatusResponse = try await request("budgets/status"); return response.items }
+    func goals() async throws -> [RemoteGoal] { try await request("goals") }
+    func recurring() async throws -> [RemoteRecurring] { try await request("recurring") }
+
     func create(accountID: Int, type: TransactionType, amount: Double, description: String, date: String) async throws {
         let payload: [String: Any] = ["account_id": accountID, "category_id": NSNull(), "transfer_account_id": NSNull(), "type": type.rawValue, "amount": String(format: "%.2f", amount), "description": description, "date": date]
         let body = try JSONSerialization.data(withJSONObject: payload)
@@ -676,6 +684,9 @@ struct RemoteAPIClient {
     private static let seed: [TransactionItem] = []
     @Published var accounts: [String]
     @Published var connectionStatus = "Local data"
+    @Published var budgets: [RemoteBudgetStatus] = []
+    @Published var goals: [RemoteGoal] = []
+    @Published var recurring: [RemoteRecurring] = []
     private var remoteAccountIDs: [String: Int] = [:]
     private var remoteClient: RemoteAPIClient? { RemoteAPIClient() }
     init() {
@@ -727,6 +738,9 @@ struct RemoteAPIClient {
             transactions = try await client.transactions().map { item in
                 TransactionItem(id: UUID(), type: item.type, amount: abs(Double(item.amount) ?? 0), description: item.description, account: item.account.name, date: item.date, merchant: item.merchant, categoryPrimary: item.category?.name, sourceJSON: nil, serverID: item.id)
             }.sorted { $0.date == $1.date ? $0.id.uuidString > $1.id.uuidString : $0.date > $1.date }
+            budgets = (try? await client.budgetStatus()) ?? []
+            goals = (try? await client.goals()) ?? []
+            recurring = (try? await client.recurring()) ?? []
             connectionStatus = "PostgreSQL server"
         } catch { connectionStatus = "Server unavailable — local data" }
     }
