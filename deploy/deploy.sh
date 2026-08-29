@@ -70,6 +70,10 @@ deploy_remote() {
 set -Eeuo pipefail
 cd "$REMOTE_DIR"
 test -f .env || { echo "Missing $REMOTE_DIR/.env" >&2; exit 1; }
+for entry in "AURUM_BACKEND_IMAGE=$BACKEND_IMAGE" "AURUM_WEB_IMAGE=$WEB_IMAGE"; do
+    key="${entry%%=*}"
+    grep -q "^${key}=" .env && sed -i "s#^${key}=.*#${entry}#" .env || printf '%s\n' "$entry" >> .env
+done
 AURUM_BACKEND_IMAGE="$BACKEND_IMAGE" AURUM_WEB_IMAGE="$WEB_IMAGE" docker compose config --quiet
 AURUM_BACKEND_IMAGE="$BACKEND_IMAGE" AURUM_WEB_IMAGE="$WEB_IMAGE" docker compose up -d --no-build
 for _ in $(seq 1 30); do
