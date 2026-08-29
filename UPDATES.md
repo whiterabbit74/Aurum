@@ -6,3 +6,5 @@
 - Added sidebar navigation, light/dark/system themes, native SF Symbol icons, and dashboard cards.
 - Added a local `swift_tradingview` net-worth chart integration.
 - Added `build_macos.sh` for signed Development builds and bundle verification.
+- Added functional Transactions screen with manual entry, search, seeded local data, and CSV import.
+- Added populated workspace screens for Net Worth, Accounts, Budgets, Goals, Reports, and Settings.
