@@ -148,7 +148,7 @@ struct ContentView: View {
         }
         case "Transactions": TransactionsView(store: store, initialCategory: transactionCategory, initialAccount: transactionAccount, initialMonth: transactionMonth)
         case "Import": ImportView(store: store)
-        default: WorkspaceView(title: selection, store: store) { account in
+        default: WorkspaceView(title: selection, store: store, theme: $theme) { account in
             transactionAccount = account
             transactionCategory = nil
             transactionMonth = nil
@@ -541,9 +541,11 @@ struct AddTransactionView: View {
 struct WorkspaceView: View {
     let title: String
     @ObservedObject var store: FinanceStore
+    @Binding var theme: Theme
     let onAccountSelected: (String) -> Void
     let onCategorySelected: (String) -> Void
     let onMonthSelected: (String) -> Void
+    @State private var reportMonth = FinanceStore.currentMonthKey
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -572,13 +574,13 @@ struct WorkspaceView: View {
         case "Goals":
             GoalsView(store: store)
         case "Reports":
-            Card { VStack(alignment: .leading, spacing: 0) { Text("Spending ranking").font(.headline).padding(.bottom, 10); ForEach(store.categoryTotals, id: \.name) { row in Button { onCategorySelected(row.name) } label: { PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: nil, color: .blue) }.buttonStyle(.plain) }; if store.categoryTotals.isEmpty { Text("No report data loaded yet.").foregroundStyle(.secondary) } } }
+            Card { VStack(alignment: .leading, spacing: 0) { HStack { Text("Spending ranking").font(.headline); Spacer(); Picker("Month", selection: $reportMonth) { ForEach(store.availableMonths, id: \.self) { month in Text(month).tag(month) } }.frame(width: 120) }; ForEach(store.categoryTotals(forMonth: reportMonth), id: \.name) { row in Button { onCategorySelected(row.name) } label: { PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: nil, color: .blue) }.buttonStyle(.plain) }; if store.categoryTotals(forMonth: reportMonth).isEmpty { Text("No report data loaded yet.").foregroundStyle(.secondary) } } }
         case "Advice":
             if let largest = store.categoryTotals.first { VStack(alignment: .leading, spacing: 12) { AdviceCard(icon: "chart.line.downtrend.xyaxis", title: "Largest expense: \(largest.name)", message: "This category accounts for \(money(largest.amount)) of loaded expenses."); AdviceCard(icon: "percent", title: "Savings rate", message: "Current loaded cash flow leaves a savings rate of \(store.savingsRate.formatted(.percent.precision(.fractionLength(1)))).") } } else { EmptyWorkspaceCard(title: "Advice will use your data", message: "Load transactions to generate signals.") }
         case "Recurring":
             RecurringView(store: store)
         case "ROI Calculator": ROIView()
-        case "Settings": Card { VStack(alignment: .leading, spacing: 14) { Label("Remote PostgreSQL", systemImage: "server.rack").font(.headline); Text("Transactions are loaded from and saved to the configured Aurum FastAPI server. The API password is kept in the macOS Keychain.").foregroundStyle(.secondary); HStack { Text(store.connectionStatus).font(.caption).foregroundStyle(.secondary); Spacer(); Button("Refresh connection") { Task { await store.refreshRemote() } }.buttonStyle(.bordered) }; Label("Import formats", systemImage: "doc.badge.gearshape").font(.headline); Text("CSV and normalized JSON exports are supported. Unknown JSON fields are retained by the server importer.").foregroundStyle(.secondary) } }
+        case "Settings": Card { VStack(alignment: .leading, spacing: 14) { Label("Appearance", systemImage: "circle.lefthalf.filled").font(.headline); Picker("Theme", selection: $theme) { ForEach(Theme.allCases) { item in Text(item.label).tag(item) } }.frame(width: 180); Label("Remote PostgreSQL", systemImage: "server.rack").font(.headline); Text("Transactions are loaded from and saved to the configured Aurum FastAPI server. The API password is kept in the macOS Keychain.").foregroundStyle(.secondary); HStack { Text(store.connectionStatus).font(.caption).foregroundStyle(.secondary); Spacer(); Button("Refresh connection") { Task { await store.refreshRemote() } }.buttonStyle(.bordered) }; Label("Import formats", systemImage: "doc.badge.gearshape").font(.headline); Text("CSV and normalized JSON exports are supported. Unknown JSON fields are retained by the server importer.").foregroundStyle(.secondary) } }
         default: EmptyView()
         }
     }
