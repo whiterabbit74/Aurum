@@ -3,6 +3,18 @@
 Production Aurum работает на `146.235.212.239` через SSH-алиас `macdiff`.
 Публичный адрес приложения: `https://mktorder.com/moneysjdnfksdjn/`.
 
+## Если сайт возвращает 401
+
+Production закрыт HTTP Basic Auth с realm `Aurum`. Ответ `401` на HTML-страницу без логина — ожидаемая защита, а не ошибка reverse proxy. Браузер должен показать стандартный диалог логина и пароля. Проверка:
+
+```bash
+curl -i https://mktorder.com/moneysjdnfksdjn/
+curl -u 'aurum:<пароль Basic Auth>' -i https://mktorder.com/moneysjdnfksdjn/
+curl https://mktorder.com/moneysjdnfksdjn/api/health
+```
+
+Ожидаемые коды: `401` без авторизации страницы, `200` с авторизацией страницы и `200` для `GET /api/health`. Пароль не хранится в Git и не должен появляться в командах, README или логах CI.
+
 ## Деплой
 
 Из корня репозитория на Mac:
