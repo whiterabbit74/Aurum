@@ -5,10 +5,13 @@ import { StatCard } from "@/components/dashboard/StatCard";
 import { SpendingByCategoryCard } from "@/components/dashboard/SpendingByCategoryCard";
 import { RecentTransactionsCard } from "@/components/dashboard/RecentTransactionsCard";
 import { AlertBanner } from "@/components/insights/AlertBanner";
+import { NetWorthChart } from "@/components/networth/NetWorthChart";
 import { useDashboardSummary } from "@/hooks/useDashboard";
+import { useNetWorthSummary } from "@/hooks/useNetWorth";
 import { useTransactionYears } from "@/hooks/useTransactions";
 import { formatCurrency, formatSignedCurrency } from "@/lib/format";
 import { useTranslation } from "@/lib/i18n";
+import type { NetWorthRange } from "@/types";
 
 /** Share of income left over after spending (net / real_income). `null` when
  * there was no income to take a share of, rather than a misleading 0%. */
@@ -26,9 +29,11 @@ export function DashboardPage() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
+  const [netWorthRange, setNetWorthRange] = useState<NetWorthRange>("1y");
   const { data: years } = useTransactionYears();
 
   const { data, isLoading, isError } = useDashboardSummary(year, month);
+  const { data: netWorth, isLoading: isNetWorthLoading } = useNetWorthSummary(netWorthRange);
   const rate = data ? savingsRate(Number(data.real_income), Number(data.net)) : null;
 
   return (
@@ -74,6 +79,13 @@ export function DashboardPage() {
           tone={rate === null ? "default" : rate >= 0 ? "success" : "danger"}
         />
       </div>
+
+      <NetWorthChart
+        summary={netWorth}
+        isLoading={isNetWorthLoading}
+        range={netWorthRange}
+        onRangeChange={setNetWorthRange}
+      />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr_1fr]">
         <SpendingByCategoryCard items={data?.spending_by_category ?? []} year={year} month={month} />
