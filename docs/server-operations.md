@@ -50,6 +50,16 @@ ssh macdiff 'cd /home/ubuntu/aurum && docker compose logs --tail=100 backend web
 curl -u 'aurum:<пароль Basic Auth>' https://mktorder.com/moneysjdnfksdjn/api/health
 ```
 
+## macOS-приложение
+
+Собранное `Aurum.app` использует `https://mktorder.com/moneysjdnfksdjn/api` и логин `aurum` по умолчанию. Пароль не находится в исходниках: его нужно один раз сохранить в Keychain текущего Mac:
+
+```bash
+security add-generic-password -a aurum -s com.rdsinteractive.aurum.remote-api -w '<пароль Basic Auth>' -U
+```
+
+После запуска приложение загружает счета и все страницы транзакций из PostgreSQL. Новая ручная транзакция отправляется в FastAPI, а список сортируется по дате от новых к старым с дополнительным стабильным tie-breaker по идентификатору.
+
 ## Секреты и GitHub
 
 Production `.env` хранится только на сервере: `/home/ubuntu/aurum/.env`. Скрипт не копирует его с Mac и не добавляет в Git.

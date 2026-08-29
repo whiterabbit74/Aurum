@@ -317,8 +317,8 @@ struct ImportView: View {
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Current data").font(.headline)
-                        Text("\(store.transactions.count) transactions stored locally")
-                        Text("Imported records retain the original JSON in sourceJSON for future fields.")
+                        Text("\(store.transactions.count) transactions loaded from \(store.connectionStatus)")
+                        Text("The macOS app reads and writes transaction data through the remote FastAPI/PostgreSQL server.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -415,7 +415,7 @@ struct WorkspaceView: View {
         case "Recurring":
             Card { VStack(alignment: .leading, spacing: 0) { ForEach([("Rent", "$2,100", "Due on the 1st"), ("Streaming", "$42.99", "Due on the 15th"), ("Cloud storage", "$9.99", "Due on the 22nd")], id: \.0) { row in PageRow(label: row.0, value: row.1, detail: row.2, progress: nil, color: .purple) } } }
         case "ROI Calculator": ROIView()
-        case "Settings": Card { VStack(alignment: .leading, spacing: 14) { Label("Local storage", systemImage: "externaldrive").font(.headline); Text("Transactions are stored on this Mac in the Aurum preferences file.").foregroundStyle(.secondary); Label("Import formats", systemImage: "doc.badge.gearshape").font(.headline); Text("CSV and normalized JSON exports are supported. Unknown JSON fields are retained in sourceJSON.").foregroundStyle(.secondary) } }
+        case "Settings": Card { VStack(alignment: .leading, spacing: 14) { Label("Remote PostgreSQL", systemImage: "server.rack").font(.headline); Text("Transactions are loaded from and saved to the configured Aurum FastAPI server. The API password is kept in the macOS Keychain.").foregroundStyle(.secondary); Label("Import formats", systemImage: "doc.badge.gearshape").font(.headline); Text("CSV and normalized JSON exports are supported. Unknown JSON fields are retained by the server importer.").foregroundStyle(.secondary) } }
         default: EmptyView()
         }
     }
