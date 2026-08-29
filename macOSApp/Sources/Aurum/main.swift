@@ -148,7 +148,22 @@ struct ContentView: View {
         }
         case "Transactions": TransactionsView(store: store, initialCategory: transactionCategory, initialAccount: transactionAccount, initialMonth: transactionMonth)
         case "Import": ImportView(store: store)
-        default: WorkspaceView(title: selection, store: store)
+        default: WorkspaceView(title: selection, store: store) { account in
+            transactionAccount = account
+            transactionCategory = nil
+            transactionMonth = nil
+            selection = "Transactions"
+        } onCategorySelected: { category in
+            transactionCategory = category
+            transactionAccount = nil
+            transactionMonth = nil
+            selection = "Transactions"
+        } onMonthSelected: { month in
+            transactionMonth = month
+            transactionCategory = nil
+            transactionAccount = nil
+            selection = "Transactions"
+        }
         }
     }
 }
@@ -526,6 +541,9 @@ struct AddTransactionView: View {
 struct WorkspaceView: View {
     let title: String
     @ObservedObject var store: FinanceStore
+    let onAccountSelected: (String) -> Void
+    let onCategorySelected: (String) -> Void
+    let onMonthSelected: (String) -> Void
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -542,19 +560,19 @@ struct WorkspaceView: View {
     @ViewBuilder private var pageContent: some View {
         switch title {
         case "Net Worth":
-            Card { VStack(alignment: .leading, spacing: 14) { Text("Balances from connected accounts").font(.headline); SummaryGrid(items: [("Account balance", money(store.totalAccountBalance)), ("Income", money(store.totalIncome)), ("Expenses", money(store.totalExpenses))]); ForEach(store.accounts, id: \.self) { account in PageRow(label: account, value: money(store.balance(for: account)), detail: "server balance", progress: nil, color: .blue) } } }
+            Card { VStack(alignment: .leading, spacing: 14) { Text("Capital overview").font(.headline); SummaryGrid(items: [("Capital", money(store.capitalValue)), ("Accounts", money(store.totalAccountBalance)), ("Assets", money(store.totalAssetValue))]); Text("Accounts").font(.headline).padding(.top, 4); ForEach(store.accountGroups, id: \.type) { group in ForEach(group.accounts, id: \.self) { account in Button { onAccountSelected(account) } label: { PageRow(label: account, value: money(store.balance(for: account)), detail: group.title, progress: nil, color: group.type == "credit_card" ? .red : .blue) }.buttonStyle(.plain) } }; if !store.assets.isEmpty { Text("Investment assets").font(.headline).padding(.top, 4); ForEach(store.assets, id: \.id) { asset in PageRow(label: asset.name, value: money(asset.value), detail: "(asset.assetClass) · (asset.asOfDate)", progress: nil, color: .orange) } } } }
         case "Cash Flow":
-            Card { VStack(alignment: .leading, spacing: 14) { SummaryGrid(items: [("Income", money(store.totalIncome)), ("Expenses", money(store.totalExpenses)), ("Net", money(store.netCashFlow))]); Text("Monthly cash flow").font(.headline); ForEach(store.monthlyCashFlow, id: \.month) { row in PageRow(label: row.month, value: money(row.net), detail: "income (money(row.income)) · expenses (money(row.expenses))", progress: nil, color: row.net >= 0 ? .green : .orange) }; if store.monthlyCashFlow.isEmpty { Text("No transactions loaded yet.").foregroundStyle(.secondary) } } }
+            Card { VStack(alignment: .leading, spacing: 14) { SummaryGrid(items: [("Income", money(store.totalIncome)), ("Expenses", money(store.totalExpenses)), ("Net", money(store.netCashFlow))]); Text("Monthly cash flow").font(.headline); ForEach(store.monthlyCashFlow, id: \.month) { row in Button { onMonthSelected(row.month) } label: { PageRow(label: row.month, value: money(row.net), detail: "income \(money(row.income)) · expenses \(money(row.expenses))", progress: nil, color: row.net >= 0 ? .green : .orange) }.buttonStyle(.plain) }; if store.monthlyCashFlow.isEmpty { Text("No transactions loaded yet.").foregroundStyle(.secondary) } } }
         case "Accounts":
-            Card { VStack(alignment: .leading, spacing: 0) { ForEach(store.accounts, id: \.self) { account in PageRow(label: account, value: money(store.balance(for: account)), detail: "USD account", progress: nil, color: .blue) } } }
+            Card { VStack(alignment: .leading, spacing: 12) { ForEach(store.accountGroups, id: \.type) { group in VStack(alignment: .leading, spacing: 0) { Text(group.title).font(.headline).padding(.bottom, 4); ForEach(group.accounts, id: \.self) { account in Button { onAccountSelected(account) } label: { PageRow(label: account, value: money(store.balance(for: account)), detail: "USD account", progress: nil, color: group.type == "credit_card" ? .red : .blue) }.buttonStyle(.plain) } } } } }
         case "Categories":
-            Card { VStack(alignment: .leading, spacing: 0) { Text("Expense categories").font(.headline).padding(.bottom, 10); ForEach(store.categoryTotals, id: \.name) { row in PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: store.categoryShare(row.amount), color: .orange) }; if store.categoryTotals.isEmpty { Text("No categorized expenses loaded yet.").foregroundStyle(.secondary) } } }
+            Card { VStack(alignment: .leading, spacing: 0) { Text("Expense categories").font(.headline).padding(.bottom, 10); ForEach(store.categoryTotals, id: \.name) { row in Button { onCategorySelected(row.name) } label: { PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: store.categoryShare(row.amount), color: .orange) }.buttonStyle(.plain) }; if store.categoryTotals.isEmpty { Text("No categorized expenses loaded yet.").foregroundStyle(.secondary) } } }
         case "Budgets":
             BudgetsView(store: store)
         case "Goals":
             GoalsView(store: store)
         case "Reports":
-            Card { VStack(alignment: .leading, spacing: 0) { Text("Spending ranking").font(.headline).padding(.bottom, 10); ForEach(store.categoryTotals, id: \.name) { row in PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: nil, color: .blue) }; if store.categoryTotals.isEmpty { Text("No report data loaded yet.").foregroundStyle(.secondary) } } }
+            Card { VStack(alignment: .leading, spacing: 0) { Text("Spending ranking").font(.headline).padding(.bottom, 10); ForEach(store.categoryTotals, id: \.name) { row in Button { onCategorySelected(row.name) } label: { PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: nil, color: .blue) }.buttonStyle(.plain) }; if store.categoryTotals.isEmpty { Text("No report data loaded yet.").foregroundStyle(.secondary) } } }
         case "Advice":
             if let largest = store.categoryTotals.first { VStack(alignment: .leading, spacing: 12) { AdviceCard(icon: "chart.line.downtrend.xyaxis", title: "Largest expense: \(largest.name)", message: "This category accounts for \(money(largest.amount)) of loaded expenses."); AdviceCard(icon: "percent", title: "Savings rate", message: "Current loaded cash flow leaves a savings rate of \(store.savingsRate.formatted(.percent.precision(.fractionLength(1)))).") } } else { EmptyWorkspaceCard(title: "Advice will use your data", message: "Load transactions to generate signals.") }
         case "Recurring":
@@ -822,6 +840,7 @@ struct RemoteAccount: Decodable {
 }
 struct RemoteNetWorthPoint: Decodable { let date: String; let value: String }
 struct RemoteNetWorthSummary: Decodable { let current: String; let series: [RemoteNetWorthPoint] }
+struct RemoteAsset: Decodable { let id: Int; let name: String; let assetClass: String; let currentValue: String; let asOfDate: String; private enum CodingKeys: String, CodingKey { case id, name, assetClass = "asset_class", currentValue = "current_value", asOfDate = "as_of_date" }; var value: Double { Double(currentValue) ?? 0 } }
 struct RemoteCategory: Decodable { let id: Int; let name: String; let kind: String; let parentID: Int?; private enum CodingKeys: String, CodingKey { case id, name, kind, parentID = "parent_id" } }
 
 struct RemoteTransaction: Decodable {
@@ -909,6 +928,7 @@ struct RemoteAPIClient {
 
     func accounts() async throws -> [RemoteAccount] { try await request("accounts?include_archived=false") }
     func netWorth(range: String) async throws -> RemoteNetWorthSummary { try await request("net-worth/summary?range=\(range)") }
+    func assets() async throws -> [RemoteAsset] { try await request("assets") }
 
     func transactions() async throws -> [RemoteTransaction] {
         var result: [RemoteTransaction] = []
@@ -969,6 +989,8 @@ struct RemoteAPIClient {
     @Published var goals: [RemoteGoal] = []
     @Published var recurring: [RemoteRecurring] = []
     @Published private(set) var remoteCapitalHistory: [(date: String, value: Double)] = []
+    @Published private(set) var accountTypes: [String: String] = [:]
+    @Published private(set) var assets: [RemoteAsset] = []
     private var remoteAccountIDs: [String: Int] = [:]
     private var remoteAccountBalances: [String: Double] = [:]
     private var remoteClient: RemoteAPIClient? { RemoteAPIClient() }
@@ -982,6 +1004,11 @@ struct RemoteAPIClient {
     }
     var availableMonths: [String] {
         Set(transactions.map { String($0.date.prefix(7)) } + [Self.currentMonthKey]).sorted(by: >)
+    }
+    var accountGroups: [(type: String, title: String, accounts: [String])] {
+        let titles = ["checking": "Checking", "savings": "Savings", "cash": "Cash", "credit_card": "Credit cards", "investment": "Investments", "other": "Other"]
+        let grouped = Dictionary(grouping: accounts) { accountTypes[$0] ?? "other" }
+        return grouped.keys.sorted().map { type in (type, titles[type] ?? type.capitalized, grouped[type, default: []].sorted()) }
     }
     private func transactions(forMonth month: String) -> [TransactionItem] { transactions.filter { $0.date.hasPrefix(month) } }
     func income(forMonth month: String) -> Double { transactions(forMonth: month).filter { $0.type == .income }.reduce(0) { $0 + $1.amount } }
@@ -1040,6 +1067,8 @@ struct RemoteAPIClient {
         if history.last?.0 != today { history.append((today, totalAccountBalance)) }
         return history
     }
+    var totalAssetValue: Double { assets.reduce(0) { $0 + $1.value } }
+    var capitalValue: Double { remoteCapitalHistory.last?.value ?? (totalAccountBalance + totalAssetValue) }
     func categoryShare(_ amount: Double) -> Double { totalExpenses > 0 ? amount / totalExpenses : 0 }
     func categoryShare(_ amount: Double, total: Double) -> Double { total > 0 ? amount / total : 0 }
     var totalAccountBalance: Double { accounts.reduce(0) { $0 + balance(for: $1) } }
@@ -1051,6 +1080,7 @@ struct RemoteAPIClient {
             let remoteAccounts = try await client.accounts()
             remoteAccountIDs = remoteAccounts.reduce(into: [:]) { $0[$1.name] = $1.id }
             remoteAccountBalances = remoteAccounts.reduce(into: [:]) { $0[$1.name] = Double($1.balance ?? "") ?? 0 }
+            accountTypes = remoteAccounts.reduce(into: [:]) { $0[$1.name] = $1.type }
             accounts = remoteAccounts.map(\.name)
             transactions = try await client.transactions().map { item in
                 TransactionItem(id: UUID(), type: item.type, amount: abs(Double(item.amount) ?? 0), description: item.description, account: item.account.name, date: item.date, merchant: item.merchant, categoryPrimary: item.category?.name, sourceJSON: nil, serverID: item.id)
@@ -1067,6 +1097,7 @@ struct RemoteAPIClient {
             if let netWorth = try? await client.netWorth(range: "1y") {
                 remoteCapitalHistory = netWorth.series.map { ($0.date, Double($0.value) ?? 0) }
             }
+            assets = (try? await client.assets()) ?? assets
             connectionStatus = "PostgreSQL server"
         } catch { connectionStatus = "Server unavailable — local data" }
     }
