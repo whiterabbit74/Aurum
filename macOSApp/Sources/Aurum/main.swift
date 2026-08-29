@@ -1,5 +1,6 @@
 import SwiftUI
 import LightweightChartsNative
+import UniformTypeIdentifiers
 
 @main
 struct AurumApp: App {
@@ -36,6 +37,7 @@ enum Theme: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @Binding var theme: Theme
     @State private var selection = "Dashboard"
+    @StateObject private var store = FinanceStore()
 
     private let navigation = [
         ("Dashboard", "rectangle.grid.2x2"),
@@ -89,9 +91,11 @@ struct ContentView: View {
         } detail: {
             Group {
                 if selection == "Dashboard" {
-                    DashboardView(theme: $theme)
+                    DashboardView(theme: $theme, store: store)
+                } else if selection == "Transactions" {
+                    TransactionsView(store: store)
                 } else {
-                    EmptySectionView(title: selection)
+                    WorkspaceView(title: selection, store: store)
                 }
             }
             .background(Color.surface0)
@@ -103,6 +107,7 @@ struct ContentView: View {
 
 struct DashboardView: View {
     @Binding var theme: Theme
+    @ObservedObject var store: FinanceStore
 
     var body: some View {
         ScrollView {
@@ -125,7 +130,7 @@ struct DashboardView: View {
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
                     MetricCard(title: "Net worth", value: "$124,580", delta: "+8.4%", tint: .blue)
-                    MetricCard(title: "This month", value: "$8,240", delta: "+12.1%", tint: .green)
+                    MetricCard(title: "This month", value: store.monthlySpend.formatted(.currency(code: "USD")), delta: "+12.1%", tint: .green)
                     MetricCard(title: "Savings rate", value: "32.6%", delta: "+4.8%", tint: .orange)
                 }
 
@@ -159,6 +164,214 @@ struct DashboardView: View {
             .padding(30)
             .frame(maxWidth: 1180, alignment: .leading)
         }
+    }
+}
+
+struct TransactionsView: View {
+    @ObservedObject var store: FinanceStore
+    @State private var showingAdd = false
+    @State private var showingImporter = false
+    @State private var search = ""
+    @State private var importMessage: String?
+
+    private var filtered: [TransactionItem] {
+        guard !search.isEmpty else { return store.transactions }
+        return store.transactions.filter { item in
+            item.description.localizedCaseInsensitiveContains(search) || item.account.localizedCaseInsensitiveContains(search)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Transactions").font(.system(size: 28, weight: .semibold, design: .rounded))
+                    Text("Add entries manually or import a bank CSV.").foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { showingImporter = true } label: { Label("Import CSV", systemImage: "arrow.up.doc") }
+                    .buttonStyle(.bordered)
+                Button { showingAdd = true } label: { Label("Add transaction", systemImage: "plus") }
+                    .buttonStyle(.borderedProminent)
+            }
+
+            TextField("Search description or account", text: $search)
+                .textFieldStyle(.roundedBorder)
+
+            Card {
+                VStack(spacing: 0) {
+                    HStack {
+                        Text("Date").frame(width: 100, alignment: .leading)
+                        Text("Description").frame(maxWidth: .infinity, alignment: .leading)
+                        Text("Account").frame(width: 150, alignment: .leading)
+                        Text("Amount").frame(width: 110, alignment: .trailing)
+                    }
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.bottom, 10)
+                    Divider()
+                    ForEach(filtered) { item in
+                        HStack {
+                            Text(item.date).frame(width: 100, alignment: .leading).foregroundStyle(.secondary)
+                            Text(item.description).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(item.account).frame(width: 150, alignment: .leading).foregroundStyle(.secondary)
+                            Text(item.signedAmount.formatted(.currency(code: "USD")))
+                                .foregroundStyle(item.type == .income ? .green : .primary)
+                                .frame(width: 110, alignment: .trailing)
+                        }
+                        .padding(.vertical, 9)
+                        Divider()
+                    }
+                    if filtered.isEmpty {
+                        Text("No transactions yet").foregroundStyle(.secondary).padding(28)
+                    }
+                }
+            }
+            if let importMessage { Text(importMessage).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(30)
+        .frame(maxWidth: 1180, maxHeight: .infinity, alignment: .topLeading)
+        .sheet(isPresented: $showingAdd) { AddTransactionView(store: store) }
+        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
+            switch result {
+            case .success(let url):
+                do {
+                    let imported = try store.importCSV(from: url)
+                    importMessage = "Imported \(imported) transaction\(imported == 1 ? "" : "s") from \(url.lastPathComponent)."
+                } catch { importMessage = "Import failed: \(error.localizedDescription)" }
+            case .failure(let error): importMessage = "Import cancelled or failed: \(error.localizedDescription)"
+            }
+        }
+    }
+}
+
+struct AddTransactionView: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var store: FinanceStore
+    @State private var type: TransactionType = .expense
+    @State private var amount = ""
+    @State private var description = ""
+    @State private var account = "Checking"
+    @State private var date = Date()
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("New transaction").font(.title2.weight(.semibold))
+            Picker("Type", selection: $type) {
+                Text("Expense").tag(TransactionType.expense)
+                Text("Income").tag(TransactionType.income)
+            }.pickerStyle(.segmented)
+            HStack {
+                TextField("Amount", text: $amount).textFieldStyle(.roundedBorder)
+                DatePicker("Date", selection: $date, displayedComponents: .date)
+            }
+            TextField("Description", text: $description).textFieldStyle(.roundedBorder)
+            Picker("Account", selection: $account) { ForEach(store.accounts, id: \.self, content: Text.init) }
+            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Add") {
+                    guard let value = Double(amount.replacingOccurrences(of: ",", with: ".")), value > 0, !description.trimmingCharacters(in: .whitespaces).isEmpty else {
+                        error = "Enter a positive amount and description."; return
+                    }
+                    store.add(type: type, amount: value, description: description, account: account, date: date)
+                    dismiss()
+                }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24).frame(width: 460)
+    }
+}
+
+struct WorkspaceView: View {
+    let title: String
+    @ObservedObject var store: FinanceStore
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(title).font(.system(size: 28, weight: .semibold, design: .rounded))
+                Text("Aurum workspace").foregroundStyle(.secondary)
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
+                    MetricCard(title: title == "Net Worth" ? "Current net worth" : "Tracked items", value: title == "Net Worth" ? "$124,580" : "\(store.transactions.count)", delta: "Local data", tint: .blue)
+                    MetricCard(title: "Accounts", value: "\(store.accounts.count)", delta: "Ready", tint: .green)
+                }
+                Card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(title == "Settings" ? "Preferences" : "Coming from the same local dataset").font(.headline)
+                        Text(title == "Settings" ? "Theme is available in the Dashboard picker. Transactions are stored for this app session." : "This page now has real content and reads the same transaction store. Add or import data from Transactions to see it reflected here.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }.padding(30).frame(maxWidth: 900, alignment: .leading)
+        }
+    }
+}
+
+enum TransactionType: String, Codable { case expense, income }
+
+struct TransactionItem: Identifiable, Codable {
+    let id: UUID
+    let type: TransactionType
+    let amount: Double
+    let description: String
+    let account: String
+    let date: String
+    var signedAmount: Double { type == .income ? amount : -amount }
+}
+
+@MainActor final class FinanceStore: ObservableObject {
+    @Published var transactions: [TransactionItem] = [
+        TransactionItem(id: UUID(), type: .income, amount: 8_240, description: "Salary", account: "Checking", date: "2026-08-01"),
+        TransactionItem(id: UUID(), type: .expense, amount: 2_100, description: "Rent", account: "Checking", date: "2026-08-02"),
+        TransactionItem(id: UUID(), type: .expense, amount: 184.50, description: "Groceries", account: "Credit Card", date: "2026-08-06")
+    ]
+    let accounts = ["Checking", "Savings", "Credit Card"]
+    var monthlySpend: Double { transactions.filter { $0.type == .expense }.reduce(0) { $0 + $1.amount } }
+
+    func add(type: TransactionType, amount: Double, description: String, account: String, date: Date) {
+        transactions.insert(TransactionItem(id: UUID(), type: type, amount: amount, description: description, account: account, date: Self.isoDate.string(from: date)), at: 0)
+    }
+
+    func importCSV(from url: URL) throws -> Int {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let rows = try CSVParser.parse(String(decoding: Data(contentsOf: url), as: UTF8.self))
+        guard rows.count > 1 else { return 0 }
+        let headers = rows[0].map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        guard let dateIndex = headers.firstIndex(of: "date"), let descriptionIndex = headers.firstIndex(of: "description"), let amountIndex = headers.firstIndex(of: "amount") else { throw CSVError.missingHeaders }
+        let accountIndex = headers.firstIndex(of: "account")
+        let typeIndex = headers.firstIndex(of: "type")
+        var imported: [TransactionItem] = []
+        for row in rows.dropFirst() where row.count >= headers.count {
+            let rawAmount = row[amountIndex].trimmingCharacters(in: .whitespacesAndNewlines)
+            let amount = Double(rawAmount.replacingOccurrences(of: ",", with: ".").replacingOccurrences(of: " ", with: ""))
+            guard let value = amount, value != 0 else { continue }
+            let type = typeIndex.flatMap { TransactionType(rawValue: row[$0].lowercased()) } ?? (value >= 0 ? .income : .expense)
+            imported.append(TransactionItem(id: UUID(), type: type, amount: abs(value), description: row[descriptionIndex], account: accountIndex.map { row[$0] } ?? "Imported", date: row[dateIndex]))
+        }
+        transactions.insert(contentsOf: imported, at: 0)
+        return imported.count
+    }
+
+    private static let isoDate: DateFormatter = { let formatter = DateFormatter(); formatter.dateFormat = "yyyy-MM-dd"; return formatter }()
+}
+
+enum CSVError: LocalizedError { case missingHeaders; var errorDescription: String? { "CSV must contain date, description and amount columns." } }
+
+enum CSVParser {
+    static func parse(_ text: String) -> [[String]] {
+        let firstLine = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        let delimiter: Character = firstLine.filter { $0 == ";" }.count > firstLine.filter { $0 == "," }.count ? ";" : ","
+        var rows = [[String]](), row = [String](), field = "", quoted = false
+        var iterator = text.makeIterator()
+        while let character = iterator.next() {
+            if character == "\"" { quoted.toggle() }
+            else if character == delimiter && !quoted { row.append(field); field = "" }
+            else if character.isNewline && !quoted { row.append(field.trimmingCharacters(in: .whitespacesAndNewlines)); rows.append(row); row = []; field = "" }
+            else { field.append(character) }
+        }
+        if !field.isEmpty || !row.isEmpty { row.append(field); rows.append(row) }
+        return rows.filter { !$0.allSatisfy(\.isEmpty) }
     }
 }
 
