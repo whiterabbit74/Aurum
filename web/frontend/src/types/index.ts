@@ -19,6 +19,7 @@ export interface Account {
 // a silent `undefined` at runtime.
 export interface AccountWithBalance extends Account {
   balance: string;
+  balance_is_derived: boolean;
 }
 
 export interface AccountInput {
@@ -382,4 +383,3 @@ export interface AppSettings {
   idle_cash_threshold_amount: string;
   idle_cash_threshold_days: number;
 }
-

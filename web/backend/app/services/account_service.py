@@ -43,6 +43,7 @@ def _to_read(account: Account, balance: Decimal) -> AccountWithBalance:
         color=account.color,
         is_archived=account.is_archived,
         balance=balance,
+        balance_is_derived=True,
     )
 
 

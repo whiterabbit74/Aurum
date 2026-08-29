@@ -42,3 +42,6 @@ class AccountWithBalance(AccountRead):
     Cash. Used only by /api/accounts' own endpoints, never nested."""
 
     balance: Decimal
+    # No opening balance is stored in the current schema, so this is a
+    # cumulative movement from zero, not a bank-reported current balance.
+    balance_is_derived: bool = True

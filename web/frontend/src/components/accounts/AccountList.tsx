@@ -26,11 +26,25 @@ export function AccountList({ items, onEdit, onToggleArchived, onDelete }: Accou
     return <p className="py-10 text-center text-sm text-text-muted">{t("account.empty")}</p>;
   }
 
+  const groups: Array<{ key: "depository" | "credit" | "investment" | "other"; types: AccountType[] }> = [
+    { key: "depository", types: ["checking", "savings", "cash"] },
+    { key: "credit", types: ["credit_card"] },
+    { key: "investment", types: ["investment"] },
+    { key: "other", types: ["other"] },
+  ];
+
   return (
-    <ul className="divide-y divide-gridline">
-      {items.map((account) => {
+    <div className="space-y-5">
+      {groups.map((group) => {
+        const groupItems = items.filter((account) => group.types.includes(account.type));
+        if (groupItems.length === 0) return null;
+        return <section key={group.key}>
+          <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-muted">{t(`account.group.${group.key}` as TranslationKey)}</h4>
+          <ul className="divide-y divide-gridline">
+          {groupItems.map((account) => {
         const Icon = TYPE_ICONS[account.type];
         const balance = Number(account.balance);
+        const displayedBalance = account.type === "credit_card" ? Math.abs(balance) : balance;
 
         return (
           <li key={account.id} className={`flex items-center gap-3 py-3 ${account.is_archived ? "opacity-50" : ""}`}>
@@ -54,7 +68,8 @@ export function AccountList({ items, onEdit, onToggleArchived, onDelete }: Accou
               className="shrink-0 text-sm font-medium tabular-nums"
               style={{ color: balance < 0 ? "var(--danger)" : "var(--text-primary)" }}
             >
-              {formatCurrency(balance)}
+              {formatCurrency(displayedBalance)}
+              {account.type === "credit_card" && <span className="ml-1 text-xs font-normal text-text-muted">{t("account.debt")}</span>}
             </span>
             <span className="flex shrink-0 gap-1">
               <button
@@ -82,9 +97,12 @@ export function AccountList({ items, onEdit, onToggleArchived, onDelete }: Accou
                 <Trash2 size={15} />
               </button>
             </span>
-          </li>
-        );
+        </li>
+          })}
+          </ul>
+          {groupItems.some((account) => account.balance_is_derived) && <p className="mt-2 text-xs text-text-muted">{t("account.balanceDerived")}</p>}
+        </section>;
       })}
-    </ul>
+    </div>
   );
 }
