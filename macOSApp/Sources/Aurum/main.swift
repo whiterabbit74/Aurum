@@ -260,6 +260,10 @@ struct TransactionsView: View {
                                 if let merchant = item.merchant, merchant != item.description {
                                     Text(merchant).font(.caption).foregroundStyle(.secondary)
                                 }
+                                if let category = item.categoryPrimary {
+                                    Text(store.categoryParents[category].map { "\($0) · \(category)" } ?? category)
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
                             }.frame(maxWidth: .infinity, alignment: .leading)
                             Text(item.account).frame(width: 150, alignment: .leading).foregroundStyle(.secondary)
                             Text((item.type == .transfer ? item.amount : item.signedAmount).formatted(.currency(code: item.currency ?? "USD")))
@@ -691,7 +695,7 @@ struct RemoteAccount: Decodable {
     let currency: String
     let balance: String?
 }
-struct RemoteCategory: Decodable { let id: Int; let name: String; let kind: String }
+struct RemoteCategory: Decodable { let id: Int; let name: String; let kind: String; let parentID: Int?; private enum CodingKeys: String, CodingKey { case id, name, kind, parentID = "parent_id" } }
 
 struct RemoteTransaction: Decodable {
     struct Account: Decodable { let id: Int; let name: String; let type: String; let currency: String }
@@ -832,6 +836,7 @@ struct RemoteAPIClient {
     @Published var connectionStatus = "Connecting to server…"
     @Published var budgets: [RemoteBudgetStatus] = []
     @Published var categories: [RemoteCategory] = []
+    @Published private(set) var categoryParents: [String: String] = [:]
     @Published var goals: [RemoteGoal] = []
     @Published var recurring: [RemoteRecurring] = []
     private var remoteAccountIDs: [String: Int] = [:]
@@ -855,7 +860,7 @@ struct RemoteAPIClient {
     }
     var savingsRate: Double { totalIncome > 0 ? netCashFlow / totalIncome : 0 }
     var categoryTotals: [(name: String, amount: Double)] {
-        Dictionary(grouping: transactions.filter { $0.type == .expense }, by: { $0.categoryPrimary ?? "Uncategorized" })
+        Dictionary(grouping: transactions.filter { $0.type == .expense }, by: { categoryParents[$0.categoryPrimary ?? ""] ?? $0.categoryPrimary ?? "Uncategorized" })
             .map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }) }
             .sorted { $0.amount > $1.amount }
     }
@@ -890,6 +895,11 @@ struct RemoteAPIClient {
             }.sorted { $0.date == $1.date ? $0.id.uuidString > $1.id.uuidString : $0.date > $1.date }
             budgets = (try? await client.budgetStatus()) ?? []
             categories = (try? await client.categories()) ?? categories
+            let namesByID = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
+            categoryParents = Dictionary(uniqueKeysWithValues: categories.compactMap { child in
+                guard let parentID = child.parentID, let parentName = namesByID[parentID] else { return nil }
+                return (child.name, parentName)
+            })
             goals = (try? await client.goals()) ?? []
             recurring = (try? await client.recurring()) ?? []
             connectionStatus = "PostgreSQL server"
