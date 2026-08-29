@@ -94,7 +94,7 @@ def _daily_series(events: list[tuple[date_, Decimal]], start: date_, end: date_)
 
 async def _cash_cumulative_events(session: AsyncSession) -> list[tuple[date_, Decimal]]:
     accounts_result = await session.execute(select(Account.id, Account.type, Account.opening_balance, Account.opening_balance_date))
-    cash_account_ids = {acc_id for acc_id, acc_type in accounts_result.all() if acc_type in CAPITAL_ACCOUNT_TYPES}
+    cash_account_ids = {acc_id for acc_id, acc_type, _, _ in accounts_result.all() if acc_type in CAPITAL_ACCOUNT_TYPES}
 
     opening_rows = await session.execute(select(Account.id, Account.type, Account.opening_balance, Account.opening_balance_date))
     opening_accounts = opening_rows.all()
