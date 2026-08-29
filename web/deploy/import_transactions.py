@@ -7,6 +7,7 @@ import base64
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -26,14 +27,19 @@ def api(path: str, method: str = "GET", payload: object | None = None) -> object
     request.add_header("Authorization", f"Basic {token}")
     request.add_header("Content-Type", "application/json")
     request.add_header("User-Agent", "Aurum-deploy-import/1.0")
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            if response.status == 204:
-                return None
-            return json.load(response)
-    except urllib.error.HTTPError as error:
-        detail = error.read().decode(errors="replace")
-        raise SystemExit(f"API {method} {path} failed ({error.code}): {detail}") from error
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                if response.status == 204:
+                    return None
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode(errors="replace")
+            raise SystemExit(f"API {method} {path} failed ({error.code}): {detail}") from error
+        except urllib.error.URLError:
+            if attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
 
 
 def rows(path: Path) -> list[dict]:
