@@ -14,7 +14,7 @@ interface AccountFormModalProps {
 
 const ACCOUNT_TYPES: AccountType[] = ["checking", "savings", "credit_card", "cash", "investment", "other"];
 
-const EMPTY_FORM = { name: "", type: "checking" as AccountType };
+const EMPTY_FORM = { name: "", type: "checking" as AccountType, opening_balance: "0", opening_balance_date: "" };
 
 export function AccountFormModal({ open, onClose, account }: AccountFormModalProps) {
   const { t } = useTranslation();
@@ -26,7 +26,7 @@ export function AccountFormModal({ open, onClose, account }: AccountFormModalPro
 
   useEffect(() => {
     if (!open) return;
-    setForm(account ? { name: account.name, type: account.type } : EMPTY_FORM);
+    setForm(account ? { name: account.name, type: account.type, opening_balance: account.opening_balance, opening_balance_date: account.opening_balance_date ?? "" } : EMPTY_FORM);
     setError(null);
   }, [open, account]);
 
@@ -38,9 +38,9 @@ export function AccountFormModal({ open, onClose, account }: AccountFormModalPro
 
     try {
       if (account) {
-        await updateAccount.mutateAsync({ id: account.id, input: form });
+        await updateAccount.mutateAsync({ id: account.id, input: { ...form, opening_balance_date: form.opening_balance_date || null } });
       } else {
-        await createAccount.mutateAsync(form);
+        await createAccount.mutateAsync({ ...form, opening_balance_date: form.opening_balance_date || null });
       }
       onClose();
     } catch {
@@ -60,6 +60,17 @@ export function AccountFormModal({ open, onClose, account }: AccountFormModalPro
             value={form.name}
             onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
           />
+        </div>
+
+        <div>
+          <Label htmlFor="account-opening-balance">Стартовый остаток</Label>
+          <Input id="account-opening-balance" type="number" step="0.01" value={form.opening_balance} onChange={(event) => setForm((prev) => ({ ...prev, opening_balance: event.target.value }))} />
+          <p className="mt-1 text-xs text-text-muted">Для кредитной карты укажите долг со знаком минус.</p>
+        </div>
+
+        <div>
+          <Label htmlFor="account-opening-date">Дата стартового остатка</Label>
+          <Input id="account-opening-date" type="date" value={form.opening_balance_date} onChange={(event) => setForm((prev) => ({ ...prev, opening_balance_date: event.target.value }))} />
         </div>
 
         <div>

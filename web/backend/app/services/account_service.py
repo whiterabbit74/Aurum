@@ -22,7 +22,8 @@ async def _account_balances(session: AsyncSession) -> dict[int, Decimal]:
     result = await session.execute(
         select(Transaction.type, Transaction.amount, Transaction.account_id, Transaction.transfer_account_id, Transaction.notes)
     )
-    balances: dict[int, Decimal] = defaultdict(Decimal)
+    accounts_result = await session.execute(select(Account.id, Account.opening_balance))
+    balances: dict[int, Decimal] = defaultdict(Decimal, {account_id: opening or Decimal("0") for account_id, opening in accounts_result.all()})
     for tx_type, amount, account_id, transfer_account_id, row_notes in result.all():
         if tx_type == TransactionType.INCOME:
             balances[account_id] += amount

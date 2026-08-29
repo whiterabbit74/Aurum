@@ -1,5 +1,7 @@
 """An account is any place money lives: bank account, card, cash, wallet."""
-from sqlalchemy import Boolean, Enum, String
+from datetime import date as date_
+
+from sqlalchemy import Boolean, Date, Enum, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -21,6 +23,9 @@ class Account(Base, TimestampMixin):
     # Hex color used for account-scoped UI accents (e.g. transaction list avatars).
     color: Mapped[str | None] = mapped_column(String(7), nullable=True)
     is_archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Signed balance immediately before the first imported transaction.
+    opening_balance: Mapped[Numeric] = mapped_column(Numeric(14, 2), nullable=False, default=0)
+    opening_balance_date: Mapped[date_ | None] = mapped_column(Date, nullable=True)
 
     transactions: Mapped[list["Transaction"]] = relationship(
         back_populates="account",

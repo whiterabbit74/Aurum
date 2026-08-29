@@ -10,6 +10,8 @@ export interface Account {
   currency: string;
   color: string | null;
   is_archived: boolean;
+  opening_balance: string;
+  opening_balance_date: string | null;
 }
 
 // The Accounts management page's shape — /api/accounts' own endpoints add a
@@ -25,6 +27,8 @@ export interface AccountWithBalance extends Account {
 export interface AccountInput {
   name: string;
   type: AccountType;
+  opening_balance?: string;
+  opening_balance_date?: string | null;
 }
 
 export interface Category {

@@ -27,6 +27,8 @@ def upgrade() -> None:
     sa.Column('currency', sa.String(length=3), nullable=False),
     sa.Column('color', sa.String(length=7), nullable=True),
     sa.Column('is_archived', sa.Boolean(), nullable=False),
+    sa.Column('opening_balance', sa.Numeric(precision=14, scale=2), nullable=False),
+    sa.Column('opening_balance_date', sa.Date(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.PrimaryKeyConstraint('id')

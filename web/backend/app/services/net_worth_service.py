@@ -93,8 +93,12 @@ def _daily_series(events: list[tuple[date_, Decimal]], start: date_, end: date_)
 
 
 async def _cash_cumulative_events(session: AsyncSession) -> list[tuple[date_, Decimal]]:
-    accounts_result = await session.execute(select(Account.id, Account.type))
+    accounts_result = await session.execute(select(Account.id, Account.type, Account.opening_balance, Account.opening_balance_date))
     cash_account_ids = {acc_id for acc_id, acc_type in accounts_result.all() if acc_type in CAPITAL_ACCOUNT_TYPES}
+
+    opening_rows = await session.execute(select(Account.id, Account.type, Account.opening_balance, Account.opening_balance_date))
+    opening_accounts = opening_rows.all()
+    opening = sum((balance or Decimal("0") for _, account_type, balance, _ in opening_accounts if account_type in CAPITAL_ACCOUNT_TYPES), Decimal("0"))
 
     txns_result = await session.execute(
         select(Transaction.date, Transaction.type, Transaction.amount, Transaction.account_id, Transaction.transfer_account_id, Transaction.notes)
@@ -113,7 +117,11 @@ async def _cash_cumulative_events(session: AsyncSession) -> list[tuple[date_, De
                 delta_by_date[tx_date] -= transfer_delta(amount, notes)
 
     events: list[tuple[date_, Decimal]] = []
-    running = Decimal("0")
+    running = opening
+    if opening:
+        first_date = min((row[3] for row in opening_accounts if row[3] is not None), default=None)
+        if first_date is not None:
+            events.append((first_date, running))
     for day in sorted(delta_by_date):
         running += delta_by_date[day]
         events.append((day, running))

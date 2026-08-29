@@ -1,3 +1,4 @@
+from datetime import date as date_
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -10,6 +11,8 @@ class AccountBase(BaseModel):
     type: AccountType = AccountType.CHECKING
     currency: str = Field(default="USD", min_length=3, max_length=3)
     color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    opening_balance: Decimal = Decimal("0")
+    opening_balance_date: date_ | None = None
 
 
 class AccountCreate(AccountBase):
@@ -21,6 +24,8 @@ class AccountUpdate(BaseModel):
     type: AccountType | None = None
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    opening_balance: Decimal | None = None
+    opening_balance_date: date_ | None = None
     is_archived: bool | None = None
 
 
@@ -42,6 +47,4 @@ class AccountWithBalance(AccountRead):
     Cash. Used only by /api/accounts' own endpoints, never nested."""
 
     balance: Decimal
-    # No opening balance is stored in the current schema, so this is a
-    # cumulative movement from zero, not a bank-reported current balance.
     balance_is_derived: bool = True
