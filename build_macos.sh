@@ -68,7 +68,7 @@ cat > "$APP_PATH/Contents/Info.plist" <<EOF
 EOF
 
 codesign --force --deep --options runtime --timestamp=none --sign "$SIGN_IDENTITY" \
-    --identifier "$BUNDLE_ID" --entitlements /dev/null "$APP_PATH"
+    --identifier "$BUNDLE_ID" "$APP_PATH"
 codesign --verify --deep --strict --verbose=2 "$APP_PATH"
 TEAM_FROM_SIGNATURE="$(codesign -dv --verbose=4 "$APP_PATH" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
 [[ "$TEAM_FROM_SIGNATURE" == "$TEAM_ID" ]] || fail "Expected team $TEAM_ID, got $TEAM_FROM_SIGNATURE"
