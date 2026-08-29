@@ -769,6 +769,7 @@ struct RemoteAPIClient {
 
     func importJSONAndSync(from url: URL) async throws -> (count: Int, synced: Bool) {
         let imported = try parseJSON(from: url)
+        if remoteAccountIDs.isEmpty { await refreshRemote() }
         guard let client = remoteClient, !remoteAccountIDs.isEmpty else {
             transactions.insert(contentsOf: imported, at: 0)
             return (imported.count, false)
