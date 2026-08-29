@@ -148,19 +148,37 @@ def main() -> None:
         if normalized_row:
             normalized.append(normalized_row)
     existing: set[str] = set()
+    existing_by_marker: dict[str, dict] = {}
     page = 1
     while True:
         response = api(f"/transactions?page={page}&page_size=200&sort=date_desc")
-        existing.update(item.get("notes", "") for item in response["items"])  # type: ignore[index]
+        for item in response["items"]:  # type: ignore[index]
+            notes = item.get("notes", "")
+            existing.add(notes)
+            if notes.startswith("[import:"):
+                existing_by_marker[notes.split(" · ", 1)[0]] = item
         if len(existing) >= response["total"] or not response["items"]:  # type: ignore[index]
             break
         page += 1
-    pending = [item for item in normalized if not any(marker in existing_item for marker in (item["notes"],) for existing_item in existing)]
+    pending = []
+    repaired = 0
+    for item in normalized:
+        marker = item["notes"].split(" · ", 1)[0]
+        old = existing_by_marker.get(marker)
+        if old is None:
+            pending.append(item)
+            continue
+        # Reconcile only imported rows. This corrects categories after a
+        # taxonomy change while leaving manually entered transactions alone.
+        desired = {"type": item["type"], "category_id": item["category_id"]}
+        if old.get("type", "").lower() != desired["type"] or old.get("category_id") != desired["category_id"]:
+            api(f"/transactions/{old['id']}", "PATCH", desired)
+            repaired += 1
     for offset in range(0, len(pending), BATCH_SIZE):
         batch = pending[offset : offset + BATCH_SIZE]
         api("/transactions/bulk", "POST", {"items": batch})
         print(f"imported {min(offset + len(batch), len(pending))}/{len(pending)}")
-    print(f"files={len(files)} source_rows={len(source_rows)} skipped={len(source_rows) - len(normalized)} created={len(pending)}")
+    print(f"files={len(files)} source_rows={len(source_rows)} skipped={len(source_rows) - len(normalized)} repaired={repaired} created={len(pending)}")
 
 
 if __name__ == "__main__":
