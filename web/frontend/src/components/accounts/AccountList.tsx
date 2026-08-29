@@ -54,7 +54,7 @@ export function AccountList({ items, onEdit, onToggleArchived, onDelete }: Accou
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5 truncate text-sm font-medium text-text-primary">
-                <Link to={`/transactions?account_id=${account.id}`} className="hover:text-series-1 hover:underline">{account.name}</Link>
+                <Link to={`/transactions?account_id=${account.id}`} className="hover:text-text-primary hover:underline">{account.name}</Link>
                 {account.is_archived && (
                   <span className="shrink-0 rounded bg-surface-2 px-1 py-0.5 text-[10px] leading-none text-text-muted">
                     {t("account.archivedBadge")}

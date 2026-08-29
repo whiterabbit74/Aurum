@@ -83,7 +83,7 @@ export function SpendingByCategoryCard({ items, year, month }: SpendingByCategor
                     {item.category_id ? (
                       <Link
                         to={`/transactions?year=${year}&month=${month}&category_id=${item.category_id}`}
-                        className="min-w-0 flex-1 truncate text-left text-sm text-text-primary hover:text-series-1 hover:underline"
+                        className="min-w-0 flex-1 truncate text-left text-sm text-text-primary hover:text-text-primary hover:underline"
                       >
                         {translateCategoryName(item.name)}
                       </Link>
