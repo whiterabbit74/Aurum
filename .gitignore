@@ -42,6 +42,7 @@ dist/
 /e2e/test-results/
 /e2e/playwright-report/
 /e2e/.playwright/
+.playwright-cli/
 
 # Editors / OS / local tooling
 .DS_Store
@@ -63,3 +64,4 @@ build_macos.log
 **/deploy/*.log
 .build-*/
 deploy/.env*
+output/
