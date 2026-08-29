@@ -343,18 +343,18 @@ struct TransactionItem: Identifiable, Codable {
     let description: String
     let account: String
     let date: String
-    let externalID: String? = nil
-    let postedAt: String? = nil
-    let currency: String? = nil
-    let merchant: String? = nil
-    let direction: String? = nil
-    let institution: String? = nil
-    let last4: String? = nil
-    let categoryPrimary: String? = nil
-    let categoryDetailed: String? = nil
-    let pending: Bool? = nil
-    let location: LocationInfo? = nil
-    let sourceJSON: String? = nil
+    let externalID: String?
+    let postedAt: String?
+    let currency: String?
+    let merchant: String?
+    let direction: String?
+    let institution: String?
+    let last4: String?
+    let categoryPrimary: String?
+    let categoryDetailed: String?
+    let pending: Bool?
+    let location: LocationInfo?
+    let sourceJSON: String?
     var signedAmount: Double { type == .income ? amount : -amount }
 
     init(id: UUID, type: TransactionType, amount: Double, description: String, account: String, date: String,
