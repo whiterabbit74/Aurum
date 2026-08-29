@@ -34,6 +34,7 @@ cd "$REPO_ROOT"
 ensure_clean_tree() { [[ -z "$(git status --porcelain)" ]] || fail "Git tree is not clean; commit changes before deploy."; }
 
 build_images() {
+    docker info >/dev/null 2>&1 || fail "Docker Desktop/Engine is not running on this Mac. Start it and retry."
     log "Building $PLATFORM images locally: $IMAGE_TAG"
     docker buildx build --platform "$PLATFORM" --tag "$BACKEND_IMAGE" --file backend/Dockerfile --load backend >>"$LOG_FILE" 2>&1
     docker buildx build --platform "$PLATFORM" --tag "$WEB_IMAGE" --file frontend/Dockerfile \

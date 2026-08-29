@@ -45,6 +45,7 @@ dist/
 
 # Editors / OS / local tooling
 .DS_Store
+._*
 .idea/
 .vscode/
 .claude/
