@@ -124,6 +124,7 @@ struct ContentView: View {
                 .padding(16)
             }
             .frame(minWidth: 210, idealWidth: 230, maxWidth: 280)
+            .layoutPriority(1)
 
             pageView
                 .frame(minWidth: 680, maxWidth: .infinity, maxHeight: .infinity)
@@ -429,7 +430,7 @@ struct WorkspaceView: View {
         case "Recurring":
             EmptyWorkspaceCard(title: "Recurring transactions are not detected", message: "The current API does not expose recurring transaction rules yet.")
         case "ROI Calculator": ROIView()
-        case "Settings": Card { VStack(alignment: .leading, spacing: 14) { Label("Remote PostgreSQL", systemImage: "server.rack").font(.headline); Text("Transactions are loaded from and saved to the configured Aurum FastAPI server. The API password is kept in the macOS Keychain.").foregroundStyle(.secondary); Label("Import formats", systemImage: "doc.badge.gearshape").font(.headline); Text("CSV and normalized JSON exports are supported. Unknown JSON fields are retained by the server importer.").foregroundStyle(.secondary) } }
+        case "Settings": Card { VStack(alignment: .leading, spacing: 14) { Label("Remote PostgreSQL", systemImage: "server.rack").font(.headline); Text("Transactions are loaded from and saved to the configured Aurum FastAPI server. The API password is kept in the macOS Keychain.").foregroundStyle(.secondary); HStack { Text(store.connectionStatus).font(.caption).foregroundStyle(.secondary); Spacer(); Button("Refresh connection") { Task { await store.refreshRemote() } }.buttonStyle(.bordered) }; Label("Import formats", systemImage: "doc.badge.gearshape").font(.headline); Text("CSV and normalized JSON exports are supported. Unknown JSON fields are retained by the server importer.").foregroundStyle(.secondary) } }
         default: EmptyView()
         }
     }
