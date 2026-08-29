@@ -673,11 +673,11 @@ struct RemoteAPIClient {
             return (month, income, expenses, income - expenses)
         }.sorted { $0.month > $1.month }
     }
-    var cumulativeCashFlow: [Double] {
+    var cumulativeCashFlow: [(date: String, value: Double)] {
         var total = 0.0
-        return transactions.sorted { $0.date < $1.date }.map { item in
-            total += item.signedAmount
-            return total
+        return monthlyCashFlow.reversed().map { row in
+            total += row.net
+            return (row.month + "-01", total)
         }
     }
     func categoryShare(_ amount: Double) -> Double { totalExpenses > 0 ? amount / totalExpenses : 0 }
@@ -854,16 +854,20 @@ enum CSVParser {
 }
 
 struct NetWorthChart: View {
-    let values: [Double]
+    let values: [(date: String, value: Double)]
     @StateObject private var controller = ChartController()
 
     var body: some View {
         NativeChart(controller: controller)
             .task {
                 let series = controller.chart.addSeries(LineSeries.self, options: LineSeriesOptions())
-                let chartValues = values.isEmpty ? [0] : values
-                let data = chartValues.enumerated().map { index, value in
-                    LineData(time: .businessDay(year: 2026, month: 1 + index / 28, day: 1 + index % 28), value: value)
+                let chartValues = values.isEmpty ? [("2000-01-01", 0)] : values
+                let data = chartValues.map { point in
+                    let parts = point.date.split(separator: "-").compactMap { Int($0) }
+                    let year = parts.count > 0 ? parts[0] : 2000
+                    let month = parts.count > 1 ? parts[1] : 1
+                    let day = parts.count > 2 ? parts[2] : 1
+                    return LineData(time: .businessDay(year: year, month: month, day: day), value: point.value)
                 }
                 series.setData(data)
                 controller.chart.timeScale.fitContent()
