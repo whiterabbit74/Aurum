@@ -381,23 +381,54 @@ struct WorkspaceView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text(title).font(.system(size: 28, weight: .semibold, design: .rounded))
-                Text("Aurum workspace").foregroundStyle(.secondary)
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
-                    MetricCard(title: title == "Net Worth" ? "Current net worth" : "Tracked items", value: title == "Net Worth" ? "$124,580" : "\(store.transactions.count)", delta: "Local data", tint: .blue)
-                    MetricCard(title: "Accounts", value: "\(store.accounts.count)", delta: "Ready", tint: .green)
-                }
-                Card {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(title == "Settings" ? "Preferences" : "Coming from the same local dataset").font(.headline)
-                        Text(title == "Settings" ? "Theme is available in the Dashboard picker. Transactions are stored for this app session." : "This page now has real content and reads the same transaction store. Add or import data from Transactions to see it reflected here.")
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                PageHeader(title: title, subtitle: pageSubtitle)
+                pageContent
             }.padding(30).frame(maxWidth: 900, alignment: .leading)
         }
     }
+
+    private var pageSubtitle: String {
+        ["Net Worth": "Track total capital and asset allocation.", "Cash Flow": "See income and expenses month by month.", "Accounts": "Manage balances across your accounts.", "Categories": "Organize spending and income categories.", "Budgets": "Keep spending aligned with your monthly limits.", "Goals": "Track progress toward your savings goals.", "Reports": "Understand where your money goes.", "Advice": "Rules-based signals from your financial activity.", "ROI Calculator": "Estimate payback and annual return.", "Recurring": "Keep recurring bills and subscriptions visible.", "Settings": "Control local workspace preferences."][title] ?? "Aurum workspace"
+    }
+
+    @ViewBuilder private var pageContent: some View {
+        switch title {
+        case "Net Worth":
+            Card { VStack(alignment: .leading, spacing: 14) { SummaryGrid(items: [("Net worth", "$124,580"), ("Assets", "$142,300"), ("Liabilities", "$17,720")]); NetWorthChart().frame(height: 260); Text("Allocation").font(.headline); PageRow(label: "Cash", value: "$42,580", detail: "34%", progress: 0.34, color: .blue); PageRow(label: "Investments", value: "$81,200", detail: "57%", progress: 0.57, color: .green); PageRow(label: "Other assets", value: "$18,520", detail: "13%", progress: 0.13, color: .orange) } }
+        case "Cash Flow":
+            Card { VStack(alignment: .leading, spacing: 14) { SummaryGrid(items: [("Income", money(store.totalIncome)), ("Expenses", money(store.totalExpenses)), ("Net", money(store.totalIncome - store.totalExpenses))]); Text("Monthly cash flow").font(.headline); ForEach([("June", 0.64, "$4,820"), ("July", 0.78, "$6,110"), ("August", 0.52, "$3,970")], id: \.0) { row in PageRow(label: row.0, value: row.2, detail: "income vs expense", progress: row.1, color: .blue) } } }
+        case "Accounts":
+            Card { VStack(alignment: .leading, spacing: 0) { ForEach(store.accounts, id: \.self) { account in PageRow(label: account, value: money(store.balance(for: account)), detail: "USD account", progress: nil, color: .blue) } } }
+        case "Categories":
+            Card { VStack(alignment: .leading, spacing: 0) { Text("Expense categories").font(.headline).padding(.bottom, 10); ForEach([("Housing", 2100.0), ("Food & dining", 840.0), ("Transport", 520.0), ("Subscriptions", 180.0)], id: \.0) { row in PageRow(label: row.0, value: money(row.1), detail: "monthly spend", progress: min(row.1 / 2500, 1), color: .orange) } } }
+        case "Budgets":
+            Card { VStack(alignment: .leading, spacing: 0) { ForEach([("Housing", 0.72, "$2,100 of $2,900"), ("Food & dining", 0.48, "$840 of $1,750"), ("Transport", 0.34, "$520 of $1,500")], id: \.0) { row in PageRow(label: row.0, value: row.2, detail: row.1 > 0.8 ? "Near limit" : "On track", progress: row.1, color: row.1 > 0.8 ? .orange : .green) } } }
+        case "Goals":
+            Card { VStack(alignment: .leading, spacing: 0) { ForEach([("Emergency fund", 0.68, "$6,800 of $10,000"), ("New car", 0.32, "$9,600 of $30,000"), ("Travel", 0.84, "$2,100 of $2,500")], id: \.0) { row in PageRow(label: row.0, value: row.2, detail: "target progress", progress: row.1, color: .green) } } }
+        case "Reports":
+            Card { VStack(alignment: .leading, spacing: 0) { Text("Spending ranking").font(.headline).padding(.bottom, 10); ForEach([("Housing", "$2,100"), ("Food & dining", "$840"), ("Transport", "$520"), ("Subscriptions", "$180")], id: \.0) { row in PageRow(label: row.0, value: row.1, detail: "this month", progress: nil, color: .blue) } } }
+        case "Advice":
+            AdviceCard(icon: "chart.line.downtrend.xyaxis", title: "Watch housing costs", message: "Housing is your largest spending category this month."); AdviceCard(icon: "arrow.up.right", title: "Savings rate is healthy", message: "Your current income leaves room for consistent saving.")
+        case "Recurring":
+            Card { VStack(alignment: .leading, spacing: 0) { ForEach([("Rent", "$2,100", "Due on the 1st"), ("Streaming", "$42.99", "Due on the 15th"), ("Cloud storage", "$9.99", "Due on the 22nd")], id: \.0) { row in PageRow(label: row.0, value: row.1, detail: row.2, progress: nil, color: .purple) } } }
+        case "ROI Calculator": ROIView()
+        case "Settings": Card { VStack(alignment: .leading, spacing: 14) { Label("Local storage", systemImage: "externaldrive").font(.headline); Text("Transactions are stored on this Mac in the Aurum preferences file.").foregroundStyle(.secondary); Label("Import formats", systemImage: "doc.badge.gearshape").font(.headline); Text("CSV and normalized JSON exports are supported. Unknown JSON fields are retained in sourceJSON.").foregroundStyle(.secondary) } }
+        default: EmptyView()
+        }
+    }
+
+    private func money(_ value: Double) -> String { value.formatted(.currency(code: "USD")) }
 }
+
+struct PageHeader: View { let title: String; let subtitle: String; var body: some View { VStack(alignment: .leading, spacing: 5) { Text(title).font(.system(size: 28, weight: .semibold, design: .rounded)); Text(subtitle).foregroundStyle(.secondary) } } }
+
+struct SummaryGrid: View { let items: [(String, String)]; var body: some View { HStack { ForEach(items.indices, id: \.self) { index in VStack(alignment: .leading, spacing: 5) { Text(items[index].0).font(.caption).foregroundStyle(.secondary); Text(items[index].1).font(.title3.weight(.semibold)) }; if index < items.count - 1 { Spacer() } } } }
+
+struct PageRow: View { let label: String; let value: String; let detail: String; let progress: Double?; let color: Color; var body: some View { VStack(alignment: .leading, spacing: 6) { HStack { Text(label).font(.subheadline.weight(.medium)); Spacer(); Text(value).font(.subheadline); Text(detail).font(.caption).foregroundStyle(.secondary) }; if let progress { ProgressView(value: progress).tint(color) }; Divider() }.padding(.vertical, 9) } }
+
+struct AdviceCard: View { let icon: String; let title: String; let message: String; var body: some View { Card { Label(title, systemImage: icon).font(.headline); Text(message).foregroundStyle(.secondary).padding(.top, 4) } } }
+
+struct ROIView: View { @State private var investment = "10000"; @State private var monthly = "300"; private var annual: Double { (Double(monthly) ?? 0) * 12 }; var body: some View { Card { VStack(alignment: .leading, spacing: 14) { Text("Return calculator").font(.headline); TextField("Investment", text: $investment).textFieldStyle(.roundedBorder); TextField("Monthly return", text: $monthly).textFieldStyle(.roundedBorder); SummaryGrid(items: [("Annual return", annual.formatted(.currency(code: "USD"))), ("ROI", "\(investment.isEmpty ? "0" : ((annual / (Double(investment) ?? 1)) * 100).formatted(.number.precision(.fractionLength(1))))%"), ("Payback", "\(annual > 0 ? Int((Double(investment) ?? 0) / annual * 12) : 0) months")]) } } } }
 
 enum TransactionType: String, Codable { case expense, income }
 
