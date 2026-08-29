@@ -213,16 +213,22 @@ struct TransactionsView: View {
     @State private var showingAdd = false
     @State private var showingImporter = false
     @State private var search = ""
+    @State private var filterType: TransactionType? = nil
+    @State private var page = 1
     @State private var importMessage: String?
 
     private var filtered: [TransactionItem] {
-        let items = search.isEmpty ? store.transactions : store.transactions.filter { item in
-            item.description.localizedCaseInsensitiveContains(search) || item.account.localizedCaseInsensitiveContains(search)
+        let items = store.transactions.filter { item in
+            (filterType == nil || item.type == filterType) &&
+            (search.isEmpty || item.description.localizedCaseInsensitiveContains(search) || item.account.localizedCaseInsensitiveContains(search))
         }
         return items.sorted { lhs, rhs in
             lhs.date == rhs.date ? lhs.id.uuidString > rhs.id.uuidString : lhs.date > rhs.date
         }
     }
+
+    private var pageCount: Int { max(1, Int(ceil(Double(filtered.count) / 50))) }
+    private var visible: [TransactionItem] { Array(filtered.dropFirst((page - 1) * 50).prefix(50)) }
 
     var body: some View {
         ScrollView {
@@ -242,6 +248,22 @@ struct TransactionsView: View {
             TextField("Search description or account", text: $search)
                 .textFieldStyle(.roundedBorder)
 
+            HStack {
+                Picker("Type", selection: $filterType) {
+                    Text("All").tag(nil as TransactionType?)
+                    Text("Expenses").tag(TransactionType.expense as TransactionType?)
+                    Text("Income").tag(TransactionType.income as TransactionType?)
+                    Text("Transfers").tag(TransactionType.transfer as TransactionType?)
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 430)
+                Spacer()
+                Text("\(filtered.count) transactions")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .onChange(of: search) { _, _ in page = 1 }
+            .onChange(of: filterType) { _, _ in page = 1 }
+
             Card {
                 VStack(spacing: 0) {
                     HStack {
@@ -252,7 +274,7 @@ struct TransactionsView: View {
                     }
                     .font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.bottom, 10)
                     Divider()
-                    ForEach(filtered) { item in
+                    ForEach(visible) { item in
                         HStack {
                             Text(item.date).frame(width: 100, alignment: .leading).foregroundStyle(.secondary)
                             VStack(alignment: .leading, spacing: 2) {
@@ -276,6 +298,13 @@ struct TransactionsView: View {
                     if filtered.isEmpty {
                         Text("No transactions yet").foregroundStyle(.secondary).padding(28)
                     }
+                }
+            }
+            if pageCount > 1 {
+                HStack {
+                    Button("Previous") { page = max(1, page - 1) }.disabled(page == 1)
+                    Text("Page \(page) of \(pageCount)").font(.caption).foregroundStyle(.secondary)
+                    Button("Next") { page = min(pageCount, page + 1) }.disabled(page == pageCount)
                 }
             }
                 if let importMessage { Text(importMessage).font(.caption).foregroundStyle(.secondary) }
