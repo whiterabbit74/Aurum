@@ -261,8 +261,8 @@ struct TransactionsView: View {
                                 }
                             }.frame(maxWidth: .infinity, alignment: .leading)
                             Text(item.account).frame(width: 150, alignment: .leading).foregroundStyle(.secondary)
-                            Text(item.signedAmount.formatted(.currency(code: item.currency ?? "USD")))
-                                .foregroundStyle(item.type == .income ? .green : .primary)
+                            Text((item.type == .transfer ? item.amount : item.signedAmount).formatted(.currency(code: item.currency ?? "USD")))
+                                .foregroundStyle(item.type == .income ? .green : (item.type == .transfer ? .blue : .primary))
                                 .frame(width: 110, alignment: .trailing)
                         }
                         .padding(.vertical, 9)
@@ -565,6 +565,7 @@ struct RemoteAccount: Decodable {
     let name: String
     let type: String
     let currency: String
+    let balance: String?
 }
 
 struct RemoteTransaction: Decodable {
@@ -688,6 +689,7 @@ struct RemoteAPIClient {
     @Published var goals: [RemoteGoal] = []
     @Published var recurring: [RemoteRecurring] = []
     private var remoteAccountIDs: [String: Int] = [:]
+    private var remoteAccountBalances: [String: Double] = [:]
     private var remoteClient: RemoteAPIClient? { RemoteAPIClient() }
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.storageKey), let saved = try? JSONDecoder().decode([TransactionItem].self, from: data) {
@@ -727,13 +729,14 @@ struct RemoteAPIClient {
         }
     }
     func categoryShare(_ amount: Double) -> Double { totalExpenses > 0 ? amount / totalExpenses : 0 }
-    func balance(for account: String) -> Double { transactions.filter { $0.account == account }.reduce(0) { $0 + $1.signedAmount } }
+    func balance(for account: String) -> Double { remoteAccountBalances[account] ?? transactions.filter { $0.account == account }.reduce(0) { $0 + $1.signedAmount } }
 
     func refreshRemote() async {
         guard let client = remoteClient else { connectionStatus = "Server unavailable — local data"; return }
         do {
             let remoteAccounts = try await client.accounts()
             remoteAccountIDs = Dictionary(uniqueKeysWithValues: remoteAccounts.map { ($0.name, $0.id) })
+            remoteAccountBalances = Dictionary(uniqueKeysWithValues: remoteAccounts.map { ($0.name, Double($0.balance ?? "") ?? 0) })
             accounts = remoteAccounts.map(\.name)
             transactions = try await client.transactions().map { item in
                 TransactionItem(id: UUID(), type: item.type, amount: abs(Double(item.amount) ?? 0), description: item.description, account: item.account.name, date: item.date, merchant: item.merchant, categoryPrimary: item.category?.name, sourceJSON: nil, serverID: item.id)
