@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Import the bank JSON exports into Aurum's API without third-party packages."""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+API_URL = os.environ.get("AURUM_API_URL", "https://mktorder.com/moneysjdnfksdjn/api").rstrip("/")
+API_USER = os.environ.get("AURUM_API_USER", "aurum")
+API_PASSWORD = os.environ.get("AURUM_API_PASSWORD")
+BATCH_SIZE = 500
+
+
+def api(path: str, method: str = "GET", payload: object | None = None) -> object:
+    if not API_PASSWORD:
+        raise SystemExit("Set AURUM_API_PASSWORD in the environment; never put it in this file.")
+    body = None if payload is None else json.dumps(payload).encode()
+    request = urllib.request.Request(f"{API_URL}{path}", data=body, method=method)
+    token = base64.b64encode(f"{API_USER}:{API_PASSWORD}".encode()).decode()
+    request.add_header("Authorization", f"Basic {token}")
+    request.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode(errors="replace")
+        raise SystemExit(f"API {method} {path} failed ({error.code}): {detail}") from error
+
+
+def rows(path: Path) -> list[dict]:
+    value = json.loads(path.read_text())
+    if isinstance(value, list):
+        return value
+    if isinstance(value, dict) and isinstance(value.get("transactions"), list):
+        return value["transactions"]
+    raise SystemExit(f"{path}: expected a JSON array or an object with transactions")
+
+
+def account_type(value: str | None) -> str:
+    return value if value in {"checking", "savings", "credit_card", "cash", "investment", "other"} else "other"
+
+
+def account_name(row: dict) -> str:
+    institution = str(row.get("institution") or "Imported")
+    name = str(row.get("account_name") or "Account")
+    last4 = str(row.get("last4") or "")
+    suffix = f" ···{last4}" if last4 else ""
+    return f"{institution} — {name}{suffix}"[:100]
+
+
+def category_name(row: dict, income: bool) -> str | None:
+    primary = str(row.get("personal_finance_category_primary") or "").lower()
+    if income:
+        if "gig" in str(row.get("personal_finance_category_detailed") or "").lower():
+            return "Freelance"
+        if "wages" in str(row.get("personal_finance_category_detailed") or "").lower():
+            return "Salary"
+        return "Other Income"
+    return {
+        "groceries": "Groceries",
+        "dining_drinks": "Dining Out",
+        "transportation": "Transportation",
+        "shopping": "Shopping",
+        "entertainment": "Entertainment",
+        "subscriptions": "Subscriptions",
+        "health_wellness": "Health & Fitness",
+        "bills_utilities": "Housing & Utilities",
+    }.get(primary, "Other Income" if income else "Housing & Utilities")
+
+
+def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict[tuple[str, str], int]) -> dict | None:
+    detailed = str(row.get("personal_finance_category_detailed") or "").lower()
+    name = str(row.get("name") or row.get("merchant_name") or "Imported transaction").strip()
+    if "credit_card_payment" in detailed or ("payment" in name.lower() and detailed.startswith("transfers_")):
+        return None
+    raw_amount = row.get("normalized_amount", row.get("amount"))
+    if raw_amount is None:
+        return None
+    amount = abs(float(raw_amount))
+    if amount == 0:
+        return None
+    has_normalized_amount = "normalized_amount" in row
+    income = (float(raw_amount) >= 0) if has_normalized_amount else float(raw_amount) < 0
+    primary = str(row.get("personal_finance_category_primary") or "").lower()
+    source_account_id = str(row.get("account_id") or account_name(row))
+    account_id = accounts[source_account_id]
+    target_source_id = row.get("transfer_to_account_id")
+    is_transfer = primary == "transfers" and target_source_id and str(target_source_id) in accounts
+    tx_type = "transfer" if is_transfer else ("income" if income else "expense")
+    category_id = None if tx_type == "transfer" else categories[(tx_type, category_name(row, income) or "")]
+    external_id = row.get("transaction_id") or row.get("id")
+    marker = f"[import:{external_id}]" if external_id else f"[import:{source}:{row.get('date')}:{name}]"
+    return {
+        "account_id": account_id,
+        "category_id": category_id,
+        "transfer_account_id": accounts.get(str(target_source_id)) if is_transfer else None,
+        "type": tx_type,
+        "amount": f"{amount:.2f}",
+        "description": name[:255],
+        "merchant": str(row.get("merchant_name") or "")[:150] or None,
+        "notes": f"{marker} · {source}",
+        "date": str(row.get("date") or "")[:10],
+    }
+
+
+def main() -> None:
+    if len(sys.argv) < 2:
+        raise SystemExit("Usage: AURUM_API_PASSWORD='...' ./deploy/import_transactions.py /path/to/*.json")
+    files = [Path(item) for item in sys.argv[1:]]
+    source_rows = [(path.name, row) for path in files for row in rows(path)]
+    remote_accounts = api("/accounts?include_archived=true")
+    accounts = {str(item["name"]): item["id"] for item in remote_accounts}  # type: ignore[index]
+    source_accounts = {}
+    for source, row in source_rows:
+        source_accounts.setdefault(str(row.get("account_id") or account_name(row)), account_name(row))
+    for source_id, name in source_accounts.items():
+        if name not in accounts:
+            item = api("/accounts", "POST", {"name": name, "type": account_type(next(row for source, row in source_rows if str(row.get("account_id") or account_name(row)) == source_id).get("account_type"))})
+            accounts[name] = item["id"]  # type: ignore[index]
+    accounts_by_source = {source_id: accounts[name] for source_id, name in source_accounts.items()}
+    categories_remote = api("/categories")
+    categories = {(item["kind"], item["name"]): item["id"] for item in categories_remote}  # type: ignore[index]
+    normalized = []
+    for source, row in source_rows:
+        normalized_row = normalize(row, source, accounts_by_source, categories)
+        if normalized_row:
+            normalized.append(normalized_row)
+    existing: set[str] = set()
+    page = 1
+    while True:
+        response = api(f"/transactions?page={page}&page_size=200&sort=date_desc")
+        existing.update(item.get("notes", "") for item in response["items"])  # type: ignore[index]
+        if len(existing) >= response["total"] or not response["items"]:  # type: ignore[index]
+            break
+        page += 1
+    pending = [item for item in normalized if not any(marker in existing_item for marker in (item["notes"],) for existing_item in existing)]
+    for offset in range(0, len(pending), BATCH_SIZE):
+        batch = pending[offset : offset + BATCH_SIZE]
+        api("/transactions/bulk", "POST", {"items": batch})
+        print(f"imported {min(offset + len(batch), len(pending))}/{len(pending)}")
+    print(f"files={len(files)} source_rows={len(source_rows)} skipped={len(source_rows) - len(normalized)} created={len(pending)}")
+
+
+if __name__ == "__main__":
+    main()
