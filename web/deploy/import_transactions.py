@@ -117,7 +117,11 @@ def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict
         "amount": f"{amount:.2f}",
         "description": name[:255],
         "merchant": str(row.get("merchant_name") or "")[:150] or None,
-        "notes": f"{marker} · {source} · source_category={row.get('corrected_detailed') or row.get('personal_finance_category_detailed') or 'uncategorized'}",
+        "notes": (
+            f"{marker} · {source} · "
+            f"source_category={row.get('corrected_detailed') or row.get('personal_finance_category_detailed') or 'uncategorized'} · "
+            f"source_record={json.dumps(row, ensure_ascii=False, separators=(',', ':'))}"
+        ),
         "date": str(row.get("date") or "")[:10],
     }
 
