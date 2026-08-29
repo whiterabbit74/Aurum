@@ -278,6 +278,8 @@ struct TransactionsView: View {
                     HStack {
                         Text("Date").frame(width: 100, alignment: .leading)
                         Text("Description").frame(maxWidth: .infinity, alignment: .leading)
+                        Text("Type").frame(width: 90, alignment: .leading)
+                        Text("Category").frame(width: 130, alignment: .leading)
                         Text("Account").frame(width: 150, alignment: .leading)
                         Text("Amount").frame(width: 110, alignment: .trailing)
                     }
@@ -291,14 +293,19 @@ struct TransactionsView: View {
                                 if let merchant = item.merchant, merchant != item.description {
                                     Text(merchant).font(.caption).foregroundStyle(.secondary)
                                 }
-                                if let category = item.categoryPrimary {
-                                    Text(store.categoryParents[category].map { "\($0) · \(category)" } ?? category)
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
                             }.frame(maxWidth: .infinity, alignment: .leading)
+                            Text(item.type == .income ? "Income" : (item.type == .transfer ? "Transfer" : "Expense"))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(item.type == .income ? .green : (item.type == .transfer ? .secondary : .red))
+                                .frame(width: 90, alignment: .leading)
+                            Text(store.categoryParents[item.categoryPrimary ?? ""].map { "\($0) · \(item.categoryPrimary ?? "")" } ?? item.categoryPrimary ?? "—")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .frame(width: 130, alignment: .leading)
                             Text(item.account).frame(width: 150, alignment: .leading).foregroundStyle(.secondary)
                             Text((item.type == .transfer ? item.amount : item.signedAmount).formatted(.currency(code: item.currency ?? "USD")))
-                                .foregroundStyle(item.type == .income ? .green : (item.type == .transfer ? .blue : .primary))
+                                .foregroundStyle(item.type == .income ? .green : (item.type == .transfer ? .blue : .red))
                                 .frame(width: 110, alignment: .trailing)
                         }
                         .padding(.vertical, 9)
