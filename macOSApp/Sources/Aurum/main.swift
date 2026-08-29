@@ -177,9 +177,9 @@ struct DashboardView: View {
                 }
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
-                    MetricCard(title: "Net cash flow", value: store.netCashFlow.formatted(.currency(code: "USD")), delta: "from loaded transactions", tint: .blue)
+                    MetricCard(title: "Net cash flow", value: store.currentMonthNet.formatted(.currency(code: "USD")), delta: "this month", tint: .blue)
                     MetricCard(title: "This month", value: store.currentMonthExpenses.formatted(.currency(code: "USD")), delta: "expenses", tint: .green)
-                    MetricCard(title: "Savings rate", value: store.savingsRate.formatted(.percent.precision(.fractionLength(1))), delta: "income minus expenses", tint: .orange)
+                    MetricCard(title: "Savings rate", value: store.currentMonthSavingsRate.formatted(.percent.precision(.fractionLength(1))), delta: "income minus expenses", tint: .orange)
                 }
 
                 HStack(alignment: .top, spacing: 14) {
@@ -199,10 +199,10 @@ struct DashboardView: View {
                     Card {
                         VStack(alignment: .leading, spacing: 14) {
                             Text("Spending by category").font(.headline)
-                            ForEach(Array(store.categoryTotals.prefix(4).enumerated()), id: \.offset) { index, row in
-                                CategoryRow(name: row.name, value: row.amount.formatted(.currency(code: "USD")), share: store.categoryShare(row.amount), color: [.blue, .orange, .green, .purple][index]) { onCategorySelected(row.name) }
+                            ForEach(Array(store.currentMonthCategoryTotals.prefix(4).enumerated()), id: \.offset) { index, row in
+                                CategoryRow(name: row.name, value: row.amount.formatted(.currency(code: "USD")), share: store.currentMonthCategoryShare(row.amount), color: [.blue, .orange, .green, .purple][index]) { onCategorySelected(row.name) }
                             }
-                            if store.categoryTotals.isEmpty { Text("No expense data loaded yet.").foregroundStyle(.secondary) }
+                            if store.currentMonthCategoryTotals.isEmpty { Text("No expense data loaded yet.").foregroundStyle(.secondary) }
                             Spacer(minLength: 0)
                         }
                     }
@@ -801,6 +801,8 @@ struct RemoteAccount: Decodable {
     let currency: String
     let balance: String?
 }
+struct RemoteNetWorthPoint: Decodable { let date: String; let value: String }
+struct RemoteNetWorthSummary: Decodable { let current: String; let series: [RemoteNetWorthPoint] }
 struct RemoteCategory: Decodable { let id: Int; let name: String; let kind: String; let parentID: Int?; private enum CodingKeys: String, CodingKey { case id, name, kind, parentID = "parent_id" } }
 
 struct RemoteTransaction: Decodable {
@@ -887,6 +889,7 @@ struct RemoteAPIClient {
     }
 
     func accounts() async throws -> [RemoteAccount] { try await request("accounts?include_archived=false") }
+    func netWorth(range: String) async throws -> RemoteNetWorthSummary { try await request("net-worth/summary?range=\(range)") }
 
     func transactions() async throws -> [RemoteTransaction] {
         var result: [RemoteTransaction] = []
@@ -945,6 +948,7 @@ struct RemoteAPIClient {
     @Published private(set) var categoryParents: [String: String] = [:]
     @Published var goals: [RemoteGoal] = []
     @Published var recurring: [RemoteRecurring] = []
+    @Published private(set) var remoteCapitalHistory: [(date: String, value: Double)] = []
     private var remoteAccountIDs: [String: Int] = [:]
     private var remoteAccountBalances: [String: Double] = [:]
     private var remoteClient: RemoteAPIClient? { RemoteAPIClient() }
@@ -961,9 +965,21 @@ struct RemoteAPIClient {
     var totalExpenses: Double { transactions.filter { $0.type == .expense }.reduce(0) { $0 + $1.amount } }
     var netCashFlow: Double { totalIncome - totalExpenses }
     var currentMonthExpenses: Double {
-        let month = Self.isoDate.string(from: Date()).prefix(7)
-        return transactions.filter { $0.type == .expense && $0.date.hasPrefix(String(month)) }.reduce(0) { $0 + $1.amount }
+        transactionsForCurrentMonth.filter { $0.type == .expense }.reduce(0) { $0 + $1.amount }
     }
+    private var transactionsForCurrentMonth: [TransactionItem] {
+        let month = String(Self.isoDate.string(from: Date()).prefix(7))
+        return transactions.filter { $0.date.hasPrefix(month) }
+    }
+    var currentMonthIncome: Double { transactionsForCurrentMonth.filter { $0.type == .income }.reduce(0) { $0 + $1.amount } }
+    var currentMonthNet: Double { currentMonthIncome - currentMonthExpenses }
+    var currentMonthSavingsRate: Double { currentMonthIncome > 0 ? currentMonthNet / currentMonthIncome : 0 }
+    var currentMonthCategoryTotals: [(name: String, amount: Double)] {
+        Dictionary(grouping: transactionsForCurrentMonth.filter { $0.type == .expense }, by: { categoryParents[$0.categoryPrimary ?? ""] ?? $0.categoryPrimary ?? "Uncategorized" })
+            .map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }) }
+            .sorted { $0.amount > $1.amount }
+    }
+    func currentMonthCategoryShare(_ amount: Double) -> Double { currentMonthExpenses > 0 ? amount / currentMonthExpenses : 0 }
     var savingsRate: Double { totalIncome > 0 ? netCashFlow / totalIncome : 0 }
     var categoryTotals: [(name: String, amount: Double)] {
         Dictionary(grouping: transactions.filter { $0.type == .expense }, by: { categoryParents[$0.categoryPrimary ?? ""] ?? $0.categoryPrimary ?? "Uncategorized" })
@@ -986,6 +1002,7 @@ struct RemoteAPIClient {
         }
     }
     var capitalHistory: [(date: String, value: Double)] {
+        if !remoteCapitalHistory.isEmpty { return remoteCapitalHistory }
         let openingCapital = totalAccountBalance - netCashFlow
         var history = cumulativeCashFlow.map { ($0.date, openingCapital + $0.value) }
         let today = Self.isoDate.string(from: Date())
@@ -1015,6 +1032,9 @@ struct RemoteAPIClient {
             }
             goals = (try? await client.goals()) ?? []
             recurring = (try? await client.recurring()) ?? []
+            if let netWorth = try? await client.netWorth(range: "1y") {
+                remoteCapitalHistory = netWorth.series.map { ($0.date, Double($0.value) ?? 0) }
+            }
             connectionStatus = "PostgreSQL server"
         } catch { connectionStatus = "Server unavailable — local data" }
     }
