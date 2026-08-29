@@ -1,10 +1,24 @@
 import SwiftUI
 import LightweightChartsNative
 import UniformTypeIdentifiers
+import Foundation
 
 @main
 struct AurumApp: App {
     @AppStorage("aurum.theme") private var theme = Theme.system.rawValue
+
+    init() {
+        if CommandLine.arguments.contains("--self-test") {
+            let records = JSONImporter.records(from: [["transaction_date": "2026-01-01", "transaction_amount": -12.5, "merchant_name": "Market"]])
+            let normalized = records.compactMap(JSONImporter.normalize)
+            precondition(normalized.count == 1 && normalized[0].type == .income && normalized[0].description == "Market")
+            let nested: [String: Any] = ["accounts": [["name": "Chase", "transactions": [["date": "2026-01-02", "amount": 25, "direction": "debit"]]]]]
+            precondition(JSONImporter.records(from: nested).count == 1)
+            precondition(JSONImporter.normalize(["date": "2026-01-03", "amount": 500, "type": "credit_card_payment"]) == nil)
+            print("JSON importer self-test: passed")
+            Foundation.exit(EXIT_SUCCESS)
+        }
+    }
 
     var body: some Scene {
         WindowGroup("Aurum") {
