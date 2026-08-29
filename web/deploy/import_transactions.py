@@ -132,6 +132,7 @@ def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict
     category_id = None if tx_type == "transfer" or category is None else categories[(tx_type, category)]
     external_id = row.get("transaction_id") or row.get("id")
     marker = f"[import:{external_id}]" if external_id else f"[import:{source}:{row.get('date')}:{name}]"
+    transfer_marker = f"transfer_direction={'in' if raw_value >= 0 else 'out'} · " if is_transfer else ""
     return {
         "account_id": account_id,
         "category_id": category_id,
@@ -143,7 +144,7 @@ def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict
         "notes": (
             f"{marker} · {source} · "
             f"source_category={row.get('corrected_detailed') or row.get('personal_finance_category_detailed') or 'uncategorized'} · "
-            f"transfer_direction={'in' if raw_value >= 0 else 'out'} · "
+            transfer_marker
             f"source_record={json.dumps(row, ensure_ascii=False, separators=(',', ':'))}"
         ),
         "date": str(row.get("date") or "")[:10],
