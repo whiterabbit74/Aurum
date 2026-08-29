@@ -69,6 +69,7 @@ struct ContentView: View {
     @State private var selection = "Dashboard"
     @State private var transactionCategory: String?
     @State private var transactionAccount: String?
+    @State private var transactionMonth: String?
     @StateObject private var store = FinanceStore()
 
     private let navigation = [
@@ -139,12 +140,13 @@ struct ContentView: View {
 
     @ViewBuilder private var pageView: some View {
         switch selection {
-        case "Dashboard": DashboardView(theme: $theme, store: store) { category in
+        case "Dashboard": DashboardView(theme: $theme, store: store) { category, month in
             transactionCategory = category
             transactionAccount = nil
+            transactionMonth = month
             selection = "Transactions"
         }
-        case "Transactions": TransactionsView(store: store, initialCategory: transactionCategory, initialAccount: transactionAccount)
+        case "Transactions": TransactionsView(store: store, initialCategory: transactionCategory, initialAccount: transactionAccount, initialMonth: transactionMonth)
         case "Import": ImportView(store: store)
         default: WorkspaceView(title: selection, store: store)
         }
@@ -154,7 +156,8 @@ struct ContentView: View {
 struct DashboardView: View {
     @Binding var theme: Theme
     @ObservedObject var store: FinanceStore
-    let onCategorySelected: (String) -> Void
+    let onCategorySelected: (String, String) -> Void
+    @State private var selectedMonth = FinanceStore.currentMonthKey
 
     var body: some View {
         ScrollView {
@@ -168,6 +171,10 @@ struct DashboardView: View {
                     }
                     Spacer()
                     ConnectionBadge(status: store.connectionStatus, count: store.transactions.count)
+                    Picker("Month", selection: $selectedMonth) {
+                        ForEach(store.availableMonths, id: \.self) { month in Text(month).tag(month) }
+                    }
+                    .frame(width: 110)
                     Picker("Theme", selection: $theme) {
                         ForEach(Theme.allCases) { item in
                             Text(item.label).tag(item)
@@ -177,9 +184,9 @@ struct DashboardView: View {
                 }
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
-                    MetricCard(title: "Net cash flow", value: store.currentMonthNet.formatted(.currency(code: "USD")), delta: "this month", tint: .blue)
-                    MetricCard(title: "This month", value: store.currentMonthExpenses.formatted(.currency(code: "USD")), delta: "expenses", tint: .green)
-                    MetricCard(title: "Savings rate", value: store.currentMonthSavingsRate.formatted(.percent.precision(.fractionLength(1))), delta: "income minus expenses", tint: .orange)
+                    MetricCard(title: "Net cash flow", value: store.net(forMonth: selectedMonth).formatted(.currency(code: "USD")), delta: selectedMonth, tint: .blue)
+                    MetricCard(title: "This month", value: store.expenses(forMonth: selectedMonth).formatted(.currency(code: "USD")), delta: "expenses", tint: .green)
+                    MetricCard(title: "Savings rate", value: store.savingsRate(forMonth: selectedMonth).formatted(.percent.precision(.fractionLength(1))), delta: "income minus expenses", tint: .orange)
                 }
 
                 HStack(alignment: .top, spacing: 14) {
@@ -199,10 +206,11 @@ struct DashboardView: View {
                     Card {
                         VStack(alignment: .leading, spacing: 14) {
                             Text("Spending by category").font(.headline)
-                            ForEach(Array(store.currentMonthCategoryTotals.prefix(4).enumerated()), id: \.offset) { index, row in
-                                CategoryRow(name: row.name, value: row.amount.formatted(.currency(code: "USD")), share: store.currentMonthCategoryShare(row.amount), color: [.blue, .orange, .green, .purple][index]) { onCategorySelected(row.name) }
+                            let categoryTotals = store.categoryTotals(forMonth: selectedMonth)
+                            ForEach(Array(categoryTotals.prefix(4).enumerated()), id: \.offset) { index, row in
+                                CategoryRow(name: row.name, value: row.amount.formatted(.currency(code: "USD")), share: store.categoryShare(row.amount, total: store.expenses(forMonth: selectedMonth)), color: [.blue, .orange, .green, .purple][index]) { onCategorySelected(row.name, selectedMonth) }
                             }
-                            if store.currentMonthCategoryTotals.isEmpty { Text("No expense data loaded yet.").foregroundStyle(.secondary) }
+                            if categoryTotals.isEmpty { Text("No expense data loaded yet.").foregroundStyle(.secondary) }
                             Spacer(minLength: 0)
                         }
                     }
@@ -219,24 +227,28 @@ struct TransactionsView: View {
     @ObservedObject var store: FinanceStore
     let initialCategory: String?
     let initialAccount: String?
+    let initialMonth: String?
     @State private var showingAdd = false
     @State private var showingImporter = false
     @State private var search = ""
     @State private var categoryFilter: String?
     @State private var subcategoryFilter: String?
     @State private var accountFilter: String?
+    @State private var monthFilter: String?
     @State private var filterType: TransactionType? = nil
     @State private var page = 1
     @State private var importMessage: String?
     @AppStorage("aurum.transactions.pageSize") private var pageSize = 50
 
-    init(store: FinanceStore, initialCategory: String? = nil, initialAccount: String? = nil) {
+    init(store: FinanceStore, initialCategory: String? = nil, initialAccount: String? = nil, initialMonth: String? = nil) {
         self.store = store
         self.initialCategory = initialCategory
         self.initialAccount = initialAccount
+        self.initialMonth = initialMonth
         _categoryFilter = State(initialValue: initialCategory)
         _subcategoryFilter = State(initialValue: nil)
         _accountFilter = State(initialValue: initialAccount)
+        _monthFilter = State(initialValue: initialMonth)
     }
 
     private var topLevelCategories: [RemoteCategory] {
@@ -259,6 +271,7 @@ struct TransactionsView: View {
     private var filtered: [TransactionItem] {
         let items = store.transactions.filter { item in
             (filterType == nil || item.type == filterType) &&
+            (monthFilter == nil || item.date.hasPrefix(monthFilter!)) &&
             (categoryFilter == nil || (store.categoryParents[item.categoryPrimary ?? ""] ?? item.categoryPrimary) == categoryFilter) &&
             (subcategoryFilter == nil || item.categoryPrimary == subcategoryFilter) &&
             (accountFilter == nil || item.account == accountFilter) &&
@@ -299,6 +312,11 @@ struct TransactionsView: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 430)
+                Picker("Month", selection: $monthFilter) {
+                    Text("All months").tag(nil as String?)
+                    ForEach(store.availableMonths, id: \.self) { month in Text(month).tag(Optional(month)) }
+                }
+                .frame(width: 125)
                 Picker("Category", selection: $categoryFilter) {
                     Text("All categories").tag(nil as String?)
                     ForEach(topLevelCategories, id: \.id) { category in Text(category.name).tag(Optional(category.name)) }
@@ -329,6 +347,7 @@ struct TransactionsView: View {
             }
             .onChange(of: search) { _, _ in page = 1 }
             .onChange(of: filterType) { _, _ in page = 1 }
+            .onChange(of: monthFilter) { _, _ in page = 1 }
             .onChange(of: categoryFilter) { _, _ in subcategoryFilter = nil; page = 1 }
             .onChange(of: subcategoryFilter) { _, _ in page = 1 }
             .onChange(of: accountFilter) { _, _ in page = 1 }
@@ -941,6 +960,7 @@ struct RemoteAPIClient {
     @Published var transactions: [TransactionItem] { didSet { save() } }
     private static let storageKey = "aurum.transactions"
     private static let seed: [TransactionItem] = []
+    static var currentMonthKey: String { String(isoDate.string(from: Date()).prefix(7)) }
     @Published var accounts: [String]
     @Published var connectionStatus = "Connecting to server…"
     @Published var budgets: [RemoteBudgetStatus] = []
@@ -960,6 +980,19 @@ struct RemoteAPIClient {
         }
         accounts = ["Checking", "Savings", "Credit Card"]
     }
+    var availableMonths: [String] {
+        Set(transactions.map { String($0.date.prefix(7)) } + [Self.currentMonthKey]).sorted(by: >)
+    }
+    private func transactions(forMonth month: String) -> [TransactionItem] { transactions.filter { $0.date.hasPrefix(month) } }
+    func income(forMonth month: String) -> Double { transactions(forMonth: month).filter { $0.type == .income }.reduce(0) { $0 + $1.amount } }
+    func expenses(forMonth month: String) -> Double { transactions(forMonth: month).filter { $0.type == .expense }.reduce(0) { $0 + $1.amount } }
+    func net(forMonth month: String) -> Double { income(forMonth: month) - expenses(forMonth: month) }
+    func savingsRate(forMonth month: String) -> Double { let income = income(forMonth: month); return income > 0 ? net(forMonth: month) / income : 0 }
+    func categoryTotals(forMonth month: String) -> [(name: String, amount: Double)] {
+        Dictionary(grouping: transactions(forMonth: month).filter { $0.type == .expense }, by: { categoryParents[$0.categoryPrimary ?? ""] ?? $0.categoryPrimary ?? "Uncategorized" })
+            .map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }) }
+            .sorted { $0.amount > $1.amount }
+    }
     var monthlySpend: Double { transactions.filter { $0.type == .expense }.reduce(0) { $0 + $1.amount } }
     var totalIncome: Double { transactions.filter { $0.type == .income }.reduce(0) { $0 + $1.amount } }
     var totalExpenses: Double { transactions.filter { $0.type == .expense }.reduce(0) { $0 + $1.amount } }
@@ -975,9 +1008,7 @@ struct RemoteAPIClient {
     var currentMonthNet: Double { currentMonthIncome - currentMonthExpenses }
     var currentMonthSavingsRate: Double { currentMonthIncome > 0 ? currentMonthNet / currentMonthIncome : 0 }
     var currentMonthCategoryTotals: [(name: String, amount: Double)] {
-        Dictionary(grouping: transactionsForCurrentMonth.filter { $0.type == .expense }, by: { categoryParents[$0.categoryPrimary ?? ""] ?? $0.categoryPrimary ?? "Uncategorized" })
-            .map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }) }
-            .sorted { $0.amount > $1.amount }
+        categoryTotals(forMonth: Self.currentMonthKey)
     }
     func currentMonthCategoryShare(_ amount: Double) -> Double { currentMonthExpenses > 0 ? amount / currentMonthExpenses : 0 }
     var savingsRate: Double { totalIncome > 0 ? netCashFlow / totalIncome : 0 }
@@ -1010,6 +1041,7 @@ struct RemoteAPIClient {
         return history
     }
     func categoryShare(_ amount: Double) -> Double { totalExpenses > 0 ? amount / totalExpenses : 0 }
+    func categoryShare(_ amount: Double, total: Double) -> Double { total > 0 ? amount / total : 0 }
     var totalAccountBalance: Double { accounts.reduce(0) { $0 + balance(for: $1) } }
     func balance(for account: String) -> Double { remoteAccountBalances[account] ?? transactions.filter { $0.account == account }.reduce(0) { $0 + $1.signedAmount } }
 
