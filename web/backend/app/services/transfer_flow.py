@@ -1,4 +1,5 @@
 """Direction for imported transfers whose other account is unavailable."""
+from __future__ import annotations
 from decimal import Decimal
 
 
