@@ -30,7 +30,8 @@ services:
         condition: service_healthy
 
   web:
-    build: ./frontend
+    build:
+      context: ./frontend
       # Vite paths are set at build time so the same image works at / or under a subpath.
       args:
         VITE_BASE_PATH: ${AURUM_BASE_PATH:-/}
