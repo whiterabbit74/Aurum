@@ -51,6 +51,26 @@ def rows(path: Path) -> list[dict]:
     raise SystemExit(f"{path}: expected a JSON array or an object with transactions")
 
 
+def dedupe_linked_transfers(source_rows: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
+    """Keep one source row for bank exports that contain both sides of a transfer."""
+    pairs: dict[tuple[str, str], list[tuple[str, dict]]] = {}
+    standalone: list[tuple[str, dict]] = []
+    for source, row in source_rows:
+        transaction_id = row.get("transaction_id") or row.get("id")
+        linked_id = row.get("transfer_transaction_id")
+        if not transaction_id or not linked_id:
+            standalone.append((source, row))
+            continue
+        key = tuple(sorted((str(transaction_id), str(linked_id))))
+        pairs.setdefault(key, []).append((source, row))
+
+    selected = standalone[:]
+    for candidates in pairs.values():
+        negative = [item for item in candidates if float(item[1].get("normalized_amount", item[1].get("amount", 0))) < 0]
+        selected.append((negative or candidates)[0])
+    return selected
+
+
 def account_type(value: str | None) -> str:
     return value if value in {"checking", "savings", "credit_card", "cash", "investment", "other"} else "other"
 
@@ -155,7 +175,7 @@ def main() -> None:
     if len(sys.argv) < 2:
         raise SystemExit("Usage: AURUM_API_PASSWORD='...' ./deploy/import_transactions.py /path/to/*.json")
     files = [Path(item) for item in sys.argv[1:] if not item.startswith("--")]
-    source_rows = [(path.name, row) for path in files for row in rows(path)]
+    source_rows = dedupe_linked_transfers([(path.name, row) for path in files for row in rows(path)])
     remote_accounts = api("/accounts?include_archived=true")
     accounts = {str(item["name"]): item["id"] for item in remote_accounts}  # type: ignore[index]
     source_accounts = {}
