@@ -33,7 +33,11 @@ from app.schemas.net_worth import (
     RiskLevelSummary,
 )
 
-CASH_ACCOUNT_TYPES = {AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH}
+# Deposits are positive capital; card balances are liabilities, so their
+# derived negative balance must participate in net worth as well. Investment
+# accounts stay out of this set because the investment holdings are tracked by
+# Asset valuations, avoiding double counting.
+CAPITAL_ACCOUNT_TYPES = {AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH, AccountType.CREDIT_CARD}
 
 RANGE_DAYS = {"30d": 30, "90d": 90, "1y": 365, "5y": 365 * 5}
 
@@ -90,7 +94,7 @@ def _daily_series(events: list[tuple[date_, Decimal]], start: date_, end: date_)
 
 async def _cash_cumulative_events(session: AsyncSession) -> list[tuple[date_, Decimal]]:
     accounts_result = await session.execute(select(Account.id, Account.type))
-    cash_account_ids = {acc_id for acc_id, acc_type in accounts_result.all() if acc_type in CASH_ACCOUNT_TYPES}
+    cash_account_ids = {acc_id for acc_id, acc_type in accounts_result.all() if acc_type in CAPITAL_ACCOUNT_TYPES}
 
     txns_result = await session.execute(
         select(Transaction.date, Transaction.type, Transaction.amount, Transaction.account_id, Transaction.transfer_account_id, Transaction.notes)
