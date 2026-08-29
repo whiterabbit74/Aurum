@@ -36,7 +36,7 @@ export function RecentTransactionsCard({ year, month }: RecentTransactionsCardPr
               const Icon = getCategoryIcon(tx.category?.icon);
               const isTransfer = tx.type === "transfer";
               const isExpense = tx.type === "expense";
-              const color = tx.category?.color ?? "var(--text-muted)";
+              const color = isTransfer ? "var(--text-muted)" : isExpense ? tx.category?.color ?? "var(--text-muted)" : "var(--success)";
               return (
                 <li key={tx.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
                   <span

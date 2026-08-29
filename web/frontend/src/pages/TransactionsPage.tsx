@@ -45,7 +45,7 @@ export function TransactionsPage() {
   const [year, setYear] = useState(() => parseYearParam(searchParams.get("year"), now.getFullYear()));
   const [month, setMonth] = useState(() => parseMonthParam(searchParams.get("month"), now.getMonth() + 1));
   const [type, setType] = useState<TransactionType | "">("");
-  const [categoryId, setCategoryId] = useState<string>("");
+  const [categoryId, setCategoryId] = useState<string>(() => searchParams.get("category_id") ?? "");
   const [tagId, setTagId] = useState<string>("");
   const [sort, setSort] = useState<TransactionSort>("date_desc");
   const [page, setPage] = useState(1);

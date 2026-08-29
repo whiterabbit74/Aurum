@@ -32,7 +32,7 @@ export function RecurringList({ items, onPost, onEdit, onDelete, isPosting }: Re
         const isTransfer = item.type === "transfer";
         const isExpense = item.type === "expense";
         const Icon = isTransfer ? ArrowLeftRight : getCategoryIcon(item.category_icon);
-        const color = isTransfer ? "var(--text-muted)" : item.category_color ?? "var(--text-muted)";
+        const color = isTransfer ? "var(--text-muted)" : item.type === "income" ? "var(--success)" : item.category_color ?? "var(--text-muted)";
 
         return (
           <li key={item.id} className="flex items-center gap-3 py-3">

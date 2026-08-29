@@ -1,4 +1,5 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { getCategoryIcon } from "@/lib/icons";
 import { formatCurrency } from "@/lib/format";
@@ -8,6 +9,8 @@ import type { CategoryBreakdownItem } from "@/types";
 
 interface SpendingByCategoryCardProps {
   items: CategoryBreakdownItem[];
+  year: number;
+  month: number;
 }
 
 function DonutTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload: CategoryBreakdownItem }> }) {
@@ -23,7 +26,7 @@ function DonutTooltip({ active, payload }: { active?: boolean; payload?: Array<{
   );
 }
 
-export function SpendingByCategoryCard({ items }: SpendingByCategoryCardProps) {
+export function SpendingByCategoryCard({ items, year, month }: SpendingByCategoryCardProps) {
   const { t } = useTranslation();
   const hasData = items.length > 0;
   // Recharts needs a numeric dataKey — API amounts arrive as strings (Decimal
@@ -77,9 +80,16 @@ export function SpendingByCategoryCard({ items }: SpendingByCategoryCardProps) {
                     >
                       <Icon size={14} style={{ color: item.color }} />
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-sm text-text-primary">
-                      {translateCategoryName(item.name)}
-                    </span>
+                    {item.category_id ? (
+                      <Link
+                        to={`/transactions?year=${year}&month=${month}&category_id=${item.category_id}`}
+                        className="min-w-0 flex-1 truncate text-left text-sm text-text-primary hover:text-series-1 hover:underline"
+                      >
+                        {translateCategoryName(item.name)}
+                      </Link>
+                    ) : (
+                      <span className="min-w-0 flex-1 truncate text-sm text-text-primary">{translateCategoryName(item.name)}</span>
+                    )}
                     <span className="shrink-0 text-sm font-medium tabular-nums text-text-primary">
                       {formatCurrency(item.amount)}
                     </span>

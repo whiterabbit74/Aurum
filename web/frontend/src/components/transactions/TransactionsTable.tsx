@@ -45,7 +45,7 @@ export function TransactionsTable({ items, onEdit, onDelete, onJumpToMonth }: Tr
           const isTransfer = tx.type === "transfer";
           const isExpense = tx.type === "expense";
           const Icon = isTransfer ? ArrowLeftRight : getCategoryIcon(tx.category?.icon);
-          const color = isTransfer ? "var(--text-muted)" : tx.category?.color ?? "var(--text-muted)";
+          const color = isTransfer ? "var(--text-muted)" : isExpense ? tx.category?.color ?? "var(--text-muted)" : "var(--success)";
           const typeLabel = isTransfer ? t("transactions.transfer") : isExpense ? t("transactions.expense") : t("transactions.income");
 
           return (
