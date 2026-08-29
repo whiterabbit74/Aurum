@@ -216,6 +216,7 @@ struct TransactionsView: View {
     @State private var filterType: TransactionType? = nil
     @State private var page = 1
     @State private var importMessage: String?
+    @AppStorage("aurum.transactions.pageSize") private var pageSize = 50
 
     private var filtered: [TransactionItem] {
         let items = store.transactions.filter { item in
@@ -227,8 +228,8 @@ struct TransactionsView: View {
         }
     }
 
-    private var pageCount: Int { max(1, Int(ceil(Double(filtered.count) / 50))) }
-    private var visible: [TransactionItem] { Array(filtered.dropFirst((page - 1) * 50).prefix(50)) }
+    private var pageCount: Int { max(1, Int(ceil(Double(filtered.count) / Double(pageSize)))) }
+    private var visible: [TransactionItem] { Array(filtered.dropFirst((page - 1) * pageSize).prefix(pageSize)) }
 
     var body: some View {
         ScrollView {
@@ -257,12 +258,20 @@ struct TransactionsView: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 430)
+                Picker("Rows", selection: $pageSize) {
+                    Text("20").tag(20)
+                    Text("50").tag(50)
+                    Text("100").tag(100)
+                    Text("200").tag(200)
+                }
+                .frame(width: 90)
                 Spacer()
                 Text("\(filtered.count) transactions")
                     .font(.caption).foregroundStyle(.secondary)
             }
             .onChange(of: search) { _, _ in page = 1 }
             .onChange(of: filterType) { _, _ in page = 1 }
+            .onChange(of: pageSize) { _, _ in page = 1 }
 
             Card {
                 VStack(spacing: 0) {
