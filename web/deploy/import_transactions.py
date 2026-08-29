@@ -144,8 +144,8 @@ def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict
         "notes": (
             f"{marker} · {source} · "
             f"source_category={row.get('corrected_detailed') or row.get('personal_finance_category_detailed') or 'uncategorized'} · "
-            transfer_marker
-            f"source_record={json.dumps(row, ensure_ascii=False, separators=(',', ':'))}"
+            + transfer_marker
+            + f"source_record={json.dumps(row, ensure_ascii=False, separators=(',', ':'))}"
         ),
         "date": str(row.get("date") or "")[:10],
     }
