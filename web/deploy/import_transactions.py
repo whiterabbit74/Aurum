@@ -57,11 +57,21 @@ def account_name(row: dict) -> str:
 
 def category_name(row: dict, income: bool) -> str | None:
     primary = str(row.get("personal_finance_category_primary") or "").lower()
+    detailed = str(row.get("personal_finance_category_detailed") or "").lower()
+    name = str(row.get("name") or row.get("merchant_name") or "").lower()
     if income:
-        if "gig" in str(row.get("personal_finance_category_detailed") or "").lower():
+        if "gig" in detailed:
             return "Freelance"
-        if "wages" in str(row.get("personal_finance_category_detailed") or "").lower():
+        if "wages" in detailed:
             return "Salary"
+        if "interest" in detailed:
+            return "Interest Income"
+        if "tax_refund" in detailed:
+            return "Tax Refunds"
+        if any(word in name for word in ("cash back", "cashback", "reward", "bonus", "statement credit")):
+            return "Cash Back & Rewards"
+        if "refund" in name or "refund" in detailed or "credit" in name:
+            return "Refunds"
         return "Other Income"
     return {
         "groceries": "Groceries",
@@ -72,14 +82,19 @@ def category_name(row: dict, income: bool) -> str | None:
         "subscriptions": "Subscriptions",
         "health_wellness": "Health & Fitness",
         "bills_utilities": "Housing & Utilities",
-    }.get(primary, "Other Income" if income else "Housing & Utilities")
+        "services": "Services",
+        "travel": "Travel",
+        "financial": "Financial",
+        "gifts_donations": "Gifts & Donations",
+    }.get(primary, "Other Expenses")
 
 
 def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict[tuple[str, str], int]) -> dict | None:
     detailed = str(row.get("personal_finance_category_detailed") or "").lower()
     name = str(row.get("name") or row.get("merchant_name") or "Imported transaction").strip()
-    if "credit_card_payment" in detailed or ("payment" in name.lower() and detailed.startswith("transfers_")):
-        return None
+    is_card_payment = "credit_card_payment" in detailed or (
+        "payment" in name.lower() and detailed.startswith("transfers_")
+    )
     raw_amount = row.get("normalized_amount", row.get("amount"))
     if raw_amount is None:
         return None
@@ -87,12 +102,21 @@ def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict
     if amount == 0:
         return None
     has_normalized_amount = "normalized_amount" in row
-    income = (float(raw_amount) >= 0) if has_normalized_amount else float(raw_amount) < 0
+    raw_value = float(raw_amount)
+    # A credit-card payment appears twice in the bank export: the outgoing
+    # checking row and the incoming card row. Keep only the outgoing row so a
+    # single linked transfer changes both account balances without becoming an
+    # expense. Rows without a target remain skipped rather than guessed.
+    if is_card_payment:
+        target_source_id = row.get("transfer_to_account_id")
+        if not has_normalized_amount or raw_value >= 0 or not target_source_id or str(target_source_id) not in accounts:
+            return None
+    income = (raw_value >= 0) if has_normalized_amount else raw_value < 0
     primary = str(row.get("personal_finance_category_primary") or "").lower()
     source_account_id = str(row.get("account_id") or account_name(row))
     account_id = accounts[source_account_id]
     target_source_id = row.get("transfer_to_account_id")
-    is_transfer = primary == "transfers" and target_source_id and str(target_source_id) in accounts
+    is_transfer = (is_card_payment or primary == "transfers") and target_source_id and str(target_source_id) in accounts
     tx_type = "transfer" if is_transfer else ("income" if income else "expense")
     category_id = None if tx_type == "transfer" else categories[(tx_type, category_name(row, income) or "")]
     external_id = row.get("transaction_id") or row.get("id")

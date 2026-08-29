@@ -36,27 +36,44 @@ DEFAULT_INCOME_CATEGORIES = [
     ("Benefits", "hand-coins", "#008300"),
     ("Item Sales", "tag", "#e34948"),
     ("Other Income", "plus-circle", "#898781"),
+    ("Interest Income", "percent", "#1baf7a"),
+    ("Tax Refunds", "receipt", "#eda100"),
+    ("Cash Back & Rewards", "badge-dollar-sign", "#008300"),
+    ("Refunds", "rotate-ccw", "#e87ba4"),
+]
+
+EXTRA_EXPENSE_CATEGORIES = [
+    ("Services", "wrench", "#008300"),
+    ("Travel", "plane", "#eda100"),
+    ("Financial", "landmark", "#e34948"),
+    ("Gifts & Donations", "gift", "#e87ba4"),
+    ("Other Expenses", "ellipsis", "#898781"),
 ]
 
 
 async def seed_default_categories(session: AsyncSession) -> None:
-    existing = await session.execute(select(Category.id).limit(1))
-    if existing.first() is not None:
-        return
-
-    order = 0
-    for name, icon, color in DEFAULT_EXPENSE_CATEGORIES:
+    existing_result = await session.execute(select(Category.name, Category.kind))
+    existing = {(name, kind) for name, kind in existing_result.all()}
+    order_result = await session.execute(select(Category.sort_order).order_by(Category.sort_order.desc()).limit(1))
+    order = (order_result.scalar_one_or_none() or -1) + 1
+    for name, icon, color in DEFAULT_EXPENSE_CATEGORIES + EXTRA_EXPENSE_CATEGORIES:
+        if (name, CategoryKind.EXPENSE) in existing:
+            continue
         session.add(
             Category(name=name, kind=CategoryKind.EXPENSE, icon=icon, color=color, sort_order=order, is_default=True)
         )
+        existing.add((name, CategoryKind.EXPENSE))
         order += 1
     for name, icon, color in DEFAULT_INCOME_CATEGORIES:
+        if (name, CategoryKind.INCOME) in existing:
+            continue
         session.add(
             Category(name=name, kind=CategoryKind.INCOME, icon=icon, color=color, sort_order=order, is_default=True)
         )
+        existing.add((name, CategoryKind.INCOME))
         order += 1
-
-    await session.commit()
+    if order > 0:
+        await session.commit()
 
 
 async def seed_default_account(session: AsyncSession) -> None:
