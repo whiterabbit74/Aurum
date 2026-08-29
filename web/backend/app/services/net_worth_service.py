@@ -23,6 +23,7 @@ from app.models.account import Account
 from app.models.asset import Asset, AssetValuation
 from app.models.enums import AccountType, AssetClass, CapitalRole, RiskLevel, TransactionType
 from app.models.transaction import Transaction
+from app.services.transfer_flow import transfer_delta
 from app.schemas.net_worth import (
     CapitalRoleSummary,
     NetWorthBreakdownItem,
@@ -92,20 +93,20 @@ async def _cash_cumulative_events(session: AsyncSession) -> list[tuple[date_, De
     cash_account_ids = {acc_id for acc_id, acc_type in accounts_result.all() if acc_type in CASH_ACCOUNT_TYPES}
 
     txns_result = await session.execute(
-        select(Transaction.date, Transaction.type, Transaction.amount, Transaction.account_id, Transaction.transfer_account_id)
+        select(Transaction.date, Transaction.type, Transaction.amount, Transaction.account_id, Transaction.transfer_account_id, Transaction.notes)
     )
 
     delta_by_date: dict[date_, Decimal] = defaultdict(Decimal)
-    for tx_date, tx_type, amount, account_id, transfer_account_id in txns_result.all():
+    for tx_date, tx_type, amount, account_id, transfer_account_id, notes in txns_result.all():
         if tx_type == TransactionType.INCOME and account_id in cash_account_ids:
             delta_by_date[tx_date] += amount
         elif tx_type == TransactionType.EXPENSE and account_id in cash_account_ids:
             delta_by_date[tx_date] -= amount
         elif tx_type == TransactionType.TRANSFER:
             if account_id in cash_account_ids:
-                delta_by_date[tx_date] -= amount
+                delta_by_date[tx_date] += transfer_delta(amount, notes)
             if transfer_account_id in cash_account_ids:
-                delta_by_date[tx_date] += amount
+                delta_by_date[tx_date] -= transfer_delta(amount, notes)
 
     events: list[tuple[date_, Decimal]] = []
     running = Decimal("0")

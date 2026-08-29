@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.account import Account
 from app.models.enums import AccountType, TransactionType
 from app.models.transaction import Transaction
+from app.services.transfer_flow import transfer_delta
 from app.schemas.insights import AlertsResponse, FinancialAlert
 from app.schemas.net_worth import NetWorthSummary
 from app.services.budget_service import get_budget_status
@@ -98,7 +99,7 @@ async def _idle_cash_account_count(session: AsyncSession, threshold_amount: Deci
     # never stored, only ever summed from the full transaction history — plus
     # tracking the most recent date that touched each account along the way.
     rows = await session.execute(
-        select(Transaction.type, Transaction.amount, Transaction.account_id, Transaction.transfer_account_id, Transaction.date)
+        select(Transaction.type, Transaction.amount, Transaction.account_id, Transaction.transfer_account_id, Transaction.date, Transaction.notes)
     )
     balances: dict[int, Decimal] = defaultdict(Decimal)
     last_activity: dict[int, date] = {}
@@ -107,15 +108,16 @@ async def _idle_cash_account_count(session: AsyncSession, threshold_amount: Deci
         if account_id in eligible_ids and (account_id not in last_activity or tx_date > last_activity[account_id]):
             last_activity[account_id] = tx_date
 
-    for tx_type, amount, account_id, transfer_account_id, tx_date in rows.all():
+    for tx_type, amount, account_id, transfer_account_id, tx_date, notes in rows.all():
         if tx_type == TransactionType.INCOME:
             balances[account_id] += amount
         elif tx_type == TransactionType.EXPENSE:
             balances[account_id] -= amount
         elif tx_type == TransactionType.TRANSFER:
-            balances[account_id] -= amount
+            delta = transfer_delta(amount, notes)
+            balances[account_id] += delta
             if transfer_account_id is not None:
-                balances[transfer_account_id] += amount
+                balances[transfer_account_id] -= delta
         touch(account_id, tx_date)
         touch(transfer_account_id, tx_date)
 

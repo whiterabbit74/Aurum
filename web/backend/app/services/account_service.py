@@ -15,22 +15,23 @@ from app.models.account import Account
 from app.models.enums import TransactionType
 from app.models.transaction import Transaction
 from app.schemas.account import AccountCreate, AccountUpdate, AccountWithBalance
+from app.services.transfer_flow import transfer_delta
 
 
 async def _account_balances(session: AsyncSession) -> dict[int, Decimal]:
     result = await session.execute(
-        select(Transaction.type, Transaction.amount, Transaction.account_id, Transaction.transfer_account_id)
+        select(Transaction.type, Transaction.amount, Transaction.account_id, Transaction.transfer_account_id, Transaction.notes)
     )
     balances: dict[int, Decimal] = defaultdict(Decimal)
-    for tx_type, amount, account_id, transfer_account_id in result.all():
+    for tx_type, amount, account_id, transfer_account_id, row_notes in result.all():
         if tx_type == TransactionType.INCOME:
             balances[account_id] += amount
         elif tx_type == TransactionType.EXPENSE:
             balances[account_id] -= amount
         elif tx_type == TransactionType.TRANSFER:
-            balances[account_id] -= amount
+            balances[account_id] += transfer_delta(amount, row_notes)
             if transfer_account_id is not None:
-                balances[transfer_account_id] += amount
+                balances[transfer_account_id] -= transfer_delta(amount, row_notes)
     return balances
 
 

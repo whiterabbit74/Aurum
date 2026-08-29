@@ -114,18 +114,19 @@ def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict
     raw_value = float(raw_amount)
     # A credit-card payment appears twice in the bank export: the outgoing
     # checking row and the incoming card row. Keep only the outgoing row so a
-    # single linked transfer changes both account balances without becoming an
-    # expense. Rows without a target remain skipped rather than guessed.
+    # A credit-card payment appears twice in the bank export. Keep only the
+    # outgoing row; it remains a transfer even when the destination card is
+    # outside this export.
     if is_card_payment:
         target_source_id = row.get("transfer_to_account_id") or transfer_target_name(row)
-        if not has_normalized_amount or raw_value >= 0 or not target_source_id or str(target_source_id) not in accounts:
+        if not has_normalized_amount or raw_value >= 0:
             return None
     income = (raw_value >= 0) if has_normalized_amount else raw_value < 0
     primary = str(row.get("corrected_primary") or row.get("personal_finance_category_primary") or "").lower()
     source_account_id = str(row.get("account_id") or account_name(row))
     account_id = accounts[source_account_id]
     target_source_id = row.get("transfer_to_account_id") or transfer_target_name(row)
-    is_transfer = (is_card_payment or primary == "transfers") and target_source_id and str(target_source_id) in accounts
+    is_transfer = is_card_payment or primary == "transfers"
     tx_type = "transfer" if is_transfer else ("income" if income else "expense")
     category = category_name(row, income)
     category_id = None if tx_type == "transfer" or category is None else categories[(tx_type, category)]
@@ -142,6 +143,7 @@ def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict
         "notes": (
             f"{marker} · {source} · "
             f"source_category={row.get('corrected_detailed') or row.get('personal_finance_category_detailed') or 'uncategorized'} · "
+            f"transfer_direction={'in' if raw_value >= 0 else 'out'} · "
             f"source_record={json.dumps(row, ensure_ascii=False, separators=(',', ':'))}"
         ),
         "date": str(row.get("date") or "")[:10],

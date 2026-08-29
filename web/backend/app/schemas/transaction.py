@@ -30,8 +30,10 @@ class TransactionBase(BaseModel):
 
     @model_validator(mode="after")
     def _validate_type_specific_fields(self) -> "TransactionBase":
-        if self.type == TransactionType.TRANSFER and not self.transfer_account_id:
-            raise ValueError("transfer_account_id is required for transfer transactions")
+        # Imports may preserve a transfer whose other institution is outside
+        # the export; manual transfers still require a selected destination.
+        if self.type == TransactionType.TRANSFER and not self.transfer_account_id and "transfer_direction=" not in (self.notes or ""):
+            raise ValueError("transfer_account_id is required for manual transfer transactions")
         if self.type == TransactionType.TRANSFER and self.transfer_account_id == self.account_id:
             raise ValueError("transfer_account_id must differ from account_id")
         if self.type != TransactionType.TRANSFER and self.transfer_account_id:
