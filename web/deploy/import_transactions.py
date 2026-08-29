@@ -82,6 +82,22 @@ def category_name(row: dict, income: bool) -> str | None:
     return detailed.replace("_", " ").title()[:100]
 
 
+def parent_category_name(row: dict, income: bool) -> str | None:
+    primary = str(row.get("corrected_primary") or row.get("personal_finance_category_primary") or "").lower()
+    if primary == "transfers":
+        return None
+    if primary == "income":
+        return "Income"
+    if primary == "other":
+        return "Other Income" if income else "Other Expenses"
+    return {
+        "bills_utilities": "Housing & Utilities",
+        "dining_drinks": "Dining Out",
+        "gifts_donations": "Gifts & Donations",
+        "health_wellness": "Health & Fitness",
+    }.get(primary, primary.replace("_", " ").title() if primary else None)
+
+
 def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict[tuple[str, str], int]) -> dict | None:
     detailed = str(row.get("corrected_detailed") or row.get("personal_finance_category_detailed") or "").lower()
     name = str(row.get("name") or row.get("merchant_name") or "Imported transaction").strip()
@@ -149,7 +165,8 @@ def main() -> None:
     accounts_by_source = {source_id: accounts[name] for source_id, name in source_accounts.items()}
     accounts_by_source.update({name: accounts[name] for name in source_accounts.values()})
     categories_remote = api("/categories")
-    categories = {(item["kind"], item["name"]): item["id"] for item in categories_remote}  # type: ignore[index]
+    category_rows = {(item["kind"], item["name"]): item for item in categories_remote}  # type: ignore[index]
+    categories = {key: item["id"] for key, item in category_rows.items()}
     category_colors = ["#2a78d6", "#1baf7a", "#eb6834", "#4a3aa7", "#e34948", "#eda100", "#e87ba4", "#008300"]
     next_order = max((int(item.get("sort_order", 0)) for item in categories_remote), default=-1) + 1  # type: ignore[union-attr]
     for _, row in source_rows:
@@ -160,10 +177,24 @@ def main() -> None:
         income = (raw_value >= 0) if "normalized_amount" in row else raw_value < 0
         name = category_name(row, income)
         kind = "income" if income else "expense"
-        if name and (kind, name) not in categories:
-            created = api("/categories", "POST", {"name": name, "kind": kind, "icon": "tag", "color": category_colors[next_order % len(category_colors)], "sort_order": next_order})
-            categories[(kind, name)] = created["id"]  # type: ignore[index]
+        parent_name = parent_category_name(row, income)
+        parent_id = categories.get((kind, parent_name)) if parent_name else None
+        if parent_name and parent_id is None:
+            parent = api("/categories", "POST", {"name": parent_name, "kind": kind, "icon": "folder", "color": category_colors[next_order % len(category_colors)], "sort_order": next_order})
+            parent_id = parent["id"]  # type: ignore[index]
+            category_rows[(kind, parent_name)] = parent  # type: ignore[assignment]
+            categories[(kind, parent_name)] = parent_id
             next_order += 1
+        if name:
+            existing = category_rows.get((kind, name))
+            if existing is None:
+                created = api("/categories", "POST", {"name": name, "kind": kind, "icon": "tag", "color": category_colors[next_order % len(category_colors)], "sort_order": next_order, "parent_id": parent_id})
+                category_rows[(kind, name)] = created  # type: ignore[assignment]
+                categories[(kind, name)] = created["id"]  # type: ignore[index]
+                next_order += 1
+            elif parent_id and existing.get("parent_id") != parent_id:
+                api(f"/categories/{existing['id']}", "PATCH", {"parent_id": parent_id})
+                existing["parent_id"] = parent_id
     normalized = []
     for source, row in source_rows:
         normalized_row = normalize(row, source, accounts_by_source, categories)
