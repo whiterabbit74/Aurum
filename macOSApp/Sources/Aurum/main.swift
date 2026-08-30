@@ -631,7 +631,7 @@ struct WorkspaceView: View {
         case "Recurring":
             RecurringView(store: store)
         case "ROI Calculator": ROIView()
-        case "Settings": Card { VStack(alignment: .leading, spacing: 14) { Label("Appearance", systemImage: "circle.lefthalf.filled").font(.headline); Picker("Theme", selection: $theme) { ForEach(Theme.allCases) { item in Text(item.label).tag(item) } }.frame(width: 180); Label("Remote PostgreSQL", systemImage: "server.rack").font(.headline); Text("Transactions are loaded from and saved to the configured Aurum FastAPI server. The API password is kept in the macOS Keychain.").foregroundStyle(.secondary); HStack { Text(store.connectionStatus).font(.caption).foregroundStyle(.secondary); Spacer(); Button("Refresh connection") { Task { await store.refreshRemote() } }.buttonStyle(.bordered) }; Label("Import formats", systemImage: "doc.badge.gearshape").font(.headline); Text("CSV and normalized JSON exports are supported. Unknown JSON fields are retained by the server importer.").foregroundStyle(.secondary) } }
+        case "Settings": SettingsView(store: store, theme: $theme)
         default: EmptyView()
         }
     }
@@ -733,6 +733,56 @@ struct EmptyWorkspaceCard: View {
     let title: String
     let message: String
     var body: some View { Card { Label(title, systemImage: "info.circle").font(.headline); Text(message).foregroundStyle(.secondary) } }
+}
+
+struct SettingsView: View {
+    @ObservedObject var store: FinanceStore
+    @Binding var theme: Theme
+    @AppStorage("aurum.apiBase") private var apiBase = "https://mktorder.com/moneysjdnfksdjn/api"
+    @AppStorage("aurum.apiUser") private var apiUser = "aurum"
+    @State private var password = ""
+    @State private var message: String?
+
+    var body: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 14) {
+                Label("Appearance", systemImage: "circle.lefthalf.filled").font(.headline)
+                Picker("Theme", selection: $theme) {
+                    ForEach(Theme.allCases) { item in Text(item.label).tag(item) }
+                }
+                .frame(width: 180)
+
+                Label("Remote FastAPI server", systemImage: "server.rack").font(.headline)
+                TextField("API URL", text: $apiBase).textFieldStyle(.roundedBorder)
+                TextField("Username", text: $apiUser).textFieldStyle(.roundedBorder)
+                SecureField("Password (leave empty to keep current)", text: $password).textFieldStyle(.roundedBorder)
+                HStack {
+                    Text(store.connectionStatus).font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Save and check") { saveAndRefresh() }.buttonStyle(.borderedProminent)
+                }
+                if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+
+                Label("Import formats", systemImage: "doc.badge.gearshape").font(.headline)
+                Text("CSV and normalized JSON exports are supported. Unknown JSON fields are retained by the server importer.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func saveAndRefresh() {
+        guard URL(string: apiBase.trimmingCharacters(in: CharacterSet(charactersIn: "/"))) != nil,
+              !apiUser.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            message = "Enter a valid API URL and username."
+            return
+        }
+        if !password.isEmpty { KeychainPassword.save(password) }
+        message = "Settings saved. Checking connection…"
+        Task {
+            await store.refreshRemote()
+            message = store.connectionStatus == "PostgreSQL server" ? "Connected." : "Connection failed. Check the URL and credentials."
+        }
+    }
 }
 
 struct GoalsView: View {
@@ -1001,6 +1051,17 @@ enum KeychainPassword {
         var result: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+
+    static func save(_ password: String) {
+        let data = Data(password.utf8)
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
+        let attributes: [String: Any] = [kSecValueData as String: data]
+        if SecItemUpdate(query as CFDictionary, attributes as CFDictionary) != errSecSuccess {
+            var item = query
+            item[kSecValueData as String] = data
+            SecItemAdd(item as CFDictionary, nil)
+        }
     }
 }
 
