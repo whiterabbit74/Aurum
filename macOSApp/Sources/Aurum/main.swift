@@ -656,7 +656,16 @@ struct WorkspaceView: View {
         case "Reports":
             Card { VStack(alignment: .leading, spacing: 0) { HStack { Text("Spending ranking").font(.headline); Spacer(); Picker("Month", selection: $reportMonth) { ForEach(store.availableMonths, id: \.self) { month in Text(month).tag(month) } }.frame(width: 120) }; ForEach(store.categoryTotals(forMonth: reportMonth), id: \.name) { row in Button { onCategorySelected(row.name, nil) } label: { PageRow(label: row.name, value: money(row.amount), detail: "loaded expenses", progress: nil, color: .blue) }.buttonStyle(.plain) }; if store.categoryTotals(forMonth: reportMonth).isEmpty { Text("No report data loaded yet.").foregroundStyle(.secondary) } } }
         case "Advice":
-            if let largest = store.categoryTotals.first { VStack(alignment: .leading, spacing: 12) { AdviceCard(icon: "chart.line.downtrend.xyaxis", title: "Largest expense: \(largest.name)", message: "This category accounts for \(money(largest.amount)) of loaded expenses."); AdviceCard(icon: "percent", title: "Savings rate", message: "Current loaded cash flow leaves a savings rate of \(store.savingsRate.formatted(.percent.precision(.fractionLength(1)))).") } } else { EmptyWorkspaceCard(title: "Advice will use your data", message: "Load transactions to generate signals.") }
+            if let largest = store.categoryTotals.first {
+                VStack(alignment: .leading, spacing: 12) {
+                    Button { onCategorySelected(largest.name, nil) } label: {
+                        AdviceCard(icon: "chart.line.downtrend.xyaxis", title: "Largest expense: \(largest.name)", message: "This category accounts for \(money(largest.amount)) of loaded expenses.")
+                    }.buttonStyle(.plain)
+                    AdviceCard(icon: "percent", title: "Savings rate", message: "Current loaded cash flow leaves a savings rate of \(store.savingsRate.formatted(.percent.precision(.fractionLength(1)))).")
+                }
+            } else {
+                EmptyWorkspaceCard(title: "Advice will use your data", message: "Load transactions to generate signals.")
+            }
         case "Recurring":
             RecurringView(store: store)
         case "ROI Calculator": ROIView()
