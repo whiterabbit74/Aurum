@@ -175,7 +175,7 @@ struct DashboardView: View {
     @ObservedObject var store: FinanceStore
     let onCategorySelected: (String, String) -> Void
     @State private var selectedMonth = FinanceStore.currentMonthKey
-    @State private var capitalRange = "1y"
+    @AppStorage("aurum.dashboard.capitalRange") private var capitalRange = "1y"
 
     var body: some View {
         ScrollView {
