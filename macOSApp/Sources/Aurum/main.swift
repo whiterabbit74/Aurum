@@ -196,29 +196,33 @@ struct DashboardView: View {
                     Spacer()
                     HStack(spacing: 6) {
                         Text("Month").foregroundStyle(.secondary)
-                        Picker("Month", selection: monthSelection) {
+                        Menu {
                             ForEach(monthOptions, id: \.self) { month in
-                                Text(monthLabel(month)).tag(String(month.suffix(2)))
+                                Button(monthLabel(month)) { selectedMonth = month }
                             }
+                        } label: {
+                            selectorLabel(monthLabel(selectedMonth))
                         }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
                         .frame(width: 76)
                         Text("Year").foregroundStyle(.secondary)
-                        Picker("Year", selection: yearSelection) {
-                            ForEach(yearOptions, id: \.self) { year in Text(year).tag(year) }
+                        Menu {
+                            ForEach(yearOptions, id: \.self) { year in
+                                Button(year) { selectYear(year) }
+                            }
+                        } label: {
+                            selectorLabel(selectedYear)
                         }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
                         .frame(width: 70)
                     }
                     HStack(spacing: 6) {
                         Text("Theme").foregroundStyle(.secondary)
-                        Picker("Theme", selection: $theme) {
-                            ForEach(Theme.allCases) { item in Text(item.label).tag(item) }
+                        Menu {
+                            ForEach(Theme.allCases) { item in
+                                Button(item.label) { theme = item }
+                            }
+                        } label: {
+                            selectorLabel(theme.label)
                         }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
                         .frame(width: 76)
                     }
                 }
@@ -290,28 +294,28 @@ struct DashboardView: View {
         return options.isEmpty ? [selectedMonth] : options
     }
 
-    private var monthSelection: Binding<String> {
-        Binding(
-            get: { String(selectedMonth.suffix(2)) },
-            set: { selectedMonth = "\(selectedYear)-\($0)" }
-        )
-    }
-
-    private var yearSelection: Binding<String> {
-        Binding(
-            get: { selectedYear },
-            set: { year in
-                let candidate = "\(year)-\(selectedMonth.suffix(2))"
-                selectedMonth = store.availableMonths.contains(candidate)
-                    ? candidate
-                    : (store.availableMonths.first { $0.hasPrefix("\(year)-") } ?? candidate)
-            }
-        )
-    }
-
     private func monthLabel(_ key: String) -> String {
         guard let month = Int(key.suffix(2)), (1...12).contains(month) else { return key }
         return Calendar.current.shortMonthSymbols[month - 1]
+    }
+
+    private func selectYear(_ year: String) {
+        let candidate = "\(year)-\(selectedMonth.suffix(2))"
+        selectedMonth = store.availableMonths.contains(candidate)
+            ? candidate
+            : (store.availableMonths.first { $0.hasPrefix("\(year)-") } ?? candidate)
+    }
+
+    private func selectorLabel(_ text: String) -> some View {
+        HStack(spacing: 4) {
+            Text(text)
+            Image(systemName: "chevron.down")
+                .font(.caption2.weight(.semibold))
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(Color.surface1, in: RoundedRectangle(cornerRadius: 6))
     }
 }
 
