@@ -58,7 +58,6 @@ class RiskLevelSummary(BaseModel):
 class NetWorthSummary(BaseModel):
     range: str
     current: Decimal
-    asset_data_start_date: date_ | None = None
     change_amount: Decimal
     change_percent: float | None
     series: list[NetWorthPoint]

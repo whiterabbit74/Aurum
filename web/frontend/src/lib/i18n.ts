@@ -59,7 +59,6 @@ const ru = {
   "dashboard.noTransactionsYet": "Транзакций пока нет.",
 
   "netWorth.periodSuffix": "за период",
-  "netWorth.assetHistoryNote": "Активы учтены с {{date}}; до этой даты график показывает только счета.",
   "netWorth.noChartData": "Пока нет данных для графика.",
   "netWorth.assetsTitlePrefix": "Активы",
   "netWorth.myAssetsTitle": "Мои активы",
@@ -474,7 +473,6 @@ const en: Record<keyof typeof ru, string> = {
   "dashboard.noTransactionsYet": "No transactions yet.",
 
   "netWorth.periodSuffix": "over period",
-  "netWorth.assetHistoryNote": "Assets are included from {{date}}; earlier points show accounts only.",
   "netWorth.noChartData": "No data for the chart yet.",
   "netWorth.assetsTitlePrefix": "Assets",
   "netWorth.myAssetsTitle": "My assets",

@@ -246,7 +246,6 @@ export interface RiskLevelSummary {
 export interface NetWorthSummary {
   range: NetWorthRange;
   current: string;
-  asset_data_start_date: string | null;
   change_amount: string;
   change_percent: number | null;
   series: NetWorthPoint[];

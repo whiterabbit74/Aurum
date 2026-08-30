@@ -77,11 +77,6 @@ export function NetWorthChart({ summary, isLoading, range, onRangeChange }: NetW
               <span className="font-normal text-text-muted">{t("netWorth.periodSuffix")}</span>
             </p>
           )}
-          {summary?.asset_data_start_date && chartData[0]?.date < summary.asset_data_start_date && (
-            <p className="mt-2 max-w-xl text-xs text-text-muted">
-              {t("netWorth.assetHistoryNote", { date: formatAxisDate(summary.asset_data_start_date) })}
-            </p>
-          )}
         </div>
         <RangeSelector value={range} onChange={onRangeChange} />
       </CardHeader>
