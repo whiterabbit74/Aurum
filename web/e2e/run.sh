@@ -15,6 +15,7 @@ export AURUM_POSTGRES_DB=aurum_e2e
 export AURUM_POSTGRES_PASSWORD=aurum-e2e-only
 export AURUM_WEB_PORT=3100
 export AURUM_BACKEND_PORT=18000
+export AURUM_DOCKER_NETWORK=aurum_e2e_network
 COMPOSE="docker compose -p aurum-e2e"
 
 cleanup() {
