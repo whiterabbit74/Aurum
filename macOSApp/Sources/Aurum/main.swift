@@ -368,6 +368,7 @@ struct TransactionsView: View {
     @State private var filterType: TransactionType? = nil
     @State private var page = 1
     @State private var importMessage: String?
+    @State private var selectedTransaction: TransactionItem?
     @AppStorage("aurum.transactions.pageSize") private var pageSize = 50
 
     init(store: FinanceStore, initialCategory: String? = nil, initialSubcategory: String? = nil, initialAccount: String? = nil, initialMonth: String? = nil) {
@@ -506,31 +507,35 @@ struct TransactionsView: View {
                     .font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.bottom, 10)
                     Divider()
                     ForEach(visible) { item in
-                        HStack {
-                            Image(systemName: item.type == .income ? "arrow.down.left" : (item.type == .transfer ? "arrow.left.arrow.right" : "arrow.up.right"))
-                                .foregroundStyle(item.type == .income ? .green : (item.type == .transfer ? .secondary : .red))
-                                .frame(width: 22)
-                            Text(item.date).frame(width: 100, alignment: .leading).foregroundStyle(.secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.description)
-                                if let merchant = item.merchant, merchant != item.description {
-                                    Text(merchant).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }.frame(maxWidth: .infinity, alignment: .leading)
-                            Text(item.type == .income ? "Income" : (item.type == .transfer ? "Transfer" : "Expense"))
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(item.type == .income ? .green : (item.type == .transfer ? .secondary : .red))
-                                .frame(width: 90, alignment: .leading)
-                            Text(store.categoryParents[item.categoryPrimary ?? ""].map { "\($0) · \(item.categoryPrimary ?? "")" } ?? item.categoryPrimary ?? "—")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .frame(width: 130, alignment: .leading)
-                            Text(item.account).frame(width: 150, alignment: .leading).foregroundStyle(.secondary)
-                            Text((item.type == .transfer ? item.amount : item.signedAmount).formatted(.currency(code: item.currency ?? "USD")))
-                                .foregroundStyle(item.type == .income ? .green : (item.type == .transfer ? .blue : .red))
-                                .frame(width: 110, alignment: .trailing)
+                        Button { selectedTransaction = item } label: {
+                            HStack {
+                                Image(systemName: item.type == .income ? "arrow.down.left" : (item.type == .transfer ? "arrow.left.arrow.right" : "arrow.up.right"))
+                                    .foregroundStyle(item.type == .income ? .green : (item.type == .transfer ? .secondary : .red))
+                                    .frame(width: 22)
+                                Text(item.date).frame(width: 100, alignment: .leading).foregroundStyle(.secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.description)
+                                    if let merchant = item.merchant, merchant != item.description {
+                                        Text(merchant).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }.frame(maxWidth: .infinity, alignment: .leading)
+                                Text(item.type == .income ? "Income" : (item.type == .transfer ? "Transfer" : "Expense"))
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(item.type == .income ? .green : (item.type == .transfer ? .secondary : .red))
+                                    .frame(width: 90, alignment: .leading)
+                                Text(store.categoryParents[item.categoryPrimary ?? ""].map { "\($0) · \(item.categoryPrimary ?? "")" } ?? item.categoryPrimary ?? "—")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .frame(width: 130, alignment: .leading)
+                                Text(item.account).frame(width: 150, alignment: .leading).foregroundStyle(.secondary)
+                                Text((item.type == .transfer ? item.amount : item.signedAmount).formatted(.currency(code: item.currency ?? "USD")))
+                                    .foregroundStyle(item.type == .income ? .green : (item.type == .transfer ? .blue : .red))
+                                    .frame(width: 110, alignment: .trailing)
+                            }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                         .padding(.vertical, 9)
                         Divider()
                     }
@@ -552,6 +557,9 @@ struct TransactionsView: View {
             .frame(maxWidth: 1180, alignment: .topLeading)
         }
         .sheet(isPresented: $showingAdd) { AddTransactionView(store: store) }
+        .sheet(item: $selectedTransaction) { transaction in
+            TransactionDetailView(transaction: transaction, parentCategory: store.categoryParents[transaction.categoryPrimary ?? ""])
+        }
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json, .commaSeparatedText, .plainText]) { result in
             switch result {
             case .success(let url):
@@ -568,6 +576,53 @@ struct TransactionsView: View {
                 } catch { importMessage = "Import failed: \(error.localizedDescription)" }
             case .failure(let error): importMessage = "Import cancelled or failed: \(error.localizedDescription)"
             }
+        }
+    }
+}
+
+struct TransactionDetailView: View {
+    @Environment(\.dismiss) private var dismiss
+    let transaction: TransactionItem
+    let parentCategory: String?
+
+    private var typeColor: Color { transaction.type == .income ? .green : (transaction.type == .transfer ? .blue : .red) }
+    private var typeLabel: String { transaction.type == .income ? "Income" : (transaction.type == .transfer ? "Transfer" : "Expense") }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Label(typeLabel, systemImage: transaction.type == .income ? "arrow.down.left" : (transaction.type == .transfer ? "arrow.left.arrow.right" : "arrow.up.right"))
+                    .foregroundStyle(typeColor)
+                    .font(.headline)
+                Spacer()
+                Text((transaction.type == .transfer ? transaction.amount : transaction.signedAmount).formatted(.currency(code: transaction.currency ?? "USD")))
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(typeColor)
+            }
+            Text(transaction.description).font(.title3.weight(.medium))
+            Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 10) {
+                detail("Date", transaction.date)
+                detail("Account", transaction.account)
+                if let merchant = transaction.merchant { detail("Merchant", merchant) }
+                if let category = transaction.categoryPrimary { detail("Category", parentCategory.map { "\($0) · \(category)" } ?? category) }
+                if let detailed = transaction.categoryDetailed { detail("Subcategory", detailed) }
+                if let institution = transaction.institution { detail("Institution", institution) }
+                if let last4 = transaction.last4 { detail("Account ending", "•••• \(last4)") }
+                if transaction.pending == true { detail("Status", "Pending") }
+                if let location = transaction.location, let city = location.city { detail("Location", city) }
+            }
+            Spacer()
+            HStack { Spacer(); Button("Close") { dismiss() }.keyboardShortcut(.cancelAction) }
+        }
+        .padding(24)
+        .frame(width: 500)
+        .frame(minHeight: 320)
+    }
+
+    private func detail(_ title: String, _ value: String) -> some View {
+        GridRow {
+            Text(title).foregroundStyle(.secondary)
+            Text(value)
         }
     }
 }
