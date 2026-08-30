@@ -788,6 +788,9 @@ struct NetWorthWorkspaceView: View {
                         Text("Investment assets").font(.headline).padding(.top, 4)
                         ForEach(store.assets, id: \.id) { asset in
                             PageRow(label: asset.name, value: money(asset.value), detail: "\(asset.assetClass) · \(asset.asOfDate)", progress: nil, color: .orange)
+                            ForEach(store.assetValuations[asset.id] ?? [], id: \.date) { point in
+                                PageRow(label: "  \(point.date)", value: money(point.value), detail: "valuation", progress: nil, color: .orange)
+                            }
                         }
                     }
                 }
@@ -1093,6 +1096,7 @@ struct RemoteAccount: Decodable {
     let balance: String?
 }
 struct RemoteNetWorthPoint: Decodable { let date: String; let value: String }
+struct RemoteAssetValuation: Decodable { let value: String; let asOfDate: String; private enum CodingKeys: String, CodingKey { case value, asOfDate = "as_of_date" } }
 struct RemoteNetWorthSummary: Decodable { let current: String; let series: [RemoteNetWorthPoint] }
 struct RemoteAsset: Decodable { let id: Int; let name: String; let assetClass: String; let currentValue: String; let asOfDate: String; private enum CodingKeys: String, CodingKey { case id, name, assetClass = "asset_class", currentValue = "current_value", asOfDate = "as_of_date" }; var value: Double { Double(currentValue) ?? 0 } }
 struct RemoteCategory: Decodable { let id: Int; let name: String; let kind: String; let parentID: Int?; private enum CodingKeys: String, CodingKey { case id, name, kind, parentID = "parent_id" } }
@@ -1194,6 +1198,7 @@ struct RemoteAPIClient {
     func accounts() async throws -> [RemoteAccount] { try await request("accounts?include_archived=false") }
     func netWorth(range: String) async throws -> RemoteNetWorthSummary { try await request("net-worth/summary?range=\(range)") }
     func assets() async throws -> [RemoteAsset] { try await request("assets") }
+    func valuations(assetID: Int) async throws -> [RemoteAssetValuation] { try await request("assets/\(assetID)/valuations") }
 
     func transactions() async throws -> [RemoteTransaction] {
         var result: [RemoteTransaction] = []
@@ -1256,6 +1261,7 @@ struct RemoteAPIClient {
     @Published private(set) var remoteCapitalHistory: [(date: String, value: Double)] = []
     @Published private(set) var accountTypes: [String: String] = [:]
     @Published private(set) var assets: [RemoteAsset] = []
+    @Published private(set) var assetValuations: [Int: [(date: String, value: Double)]] = [:]
     private var remoteAccountIDs: [String: Int] = [:]
     private var remoteAccountBalances: [String: Double] = [:]
     private var remoteClient: RemoteAPIClient? { RemoteAPIClient() }
@@ -1385,6 +1391,13 @@ struct RemoteAPIClient {
             goals = (try? await client.goals()) ?? []
             recurring = (try? await client.recurring()) ?? []
             assets = (try? await client.assets()) ?? assets
+            var valuationMap: [Int: [(date: String, value: Double)]] = [:]
+            for asset in assets {
+                if let values = try? await client.valuations(assetID: asset.id) {
+                    valuationMap[asset.id] = values.map { ($0.asOfDate, Double($0.value) ?? 0) }
+                }
+            }
+            assetValuations = valuationMap
             connectionStatus = "PostgreSQL server"
         } catch { connectionStatus = "Server unavailable — local data" }
     }
