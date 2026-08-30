@@ -576,7 +576,13 @@ struct AddTransactionView: View {
                     if type == .transfer && (transferAccount.isEmpty || transferAccount == account) {
                         error = "Choose a different destination account."; return
                     }
-                    Task { await store.add(type: type, amount: value, description: description, account: account, transferAccount: type == .transfer ? transferAccount : nil, date: date); dismiss() }
+                    Task {
+                        if await store.add(type: type, amount: value, description: description, account: account, transferAccount: type == .transfer ? transferAccount : nil, date: date) {
+                            dismiss()
+                        } else {
+                            error = "Could not save the transaction to the server. Nothing was added."
+                        }
+                    }
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }
@@ -1300,17 +1306,21 @@ struct RemoteAPIClient {
         } catch { connectionStatus = "Server unavailable — local data" }
     }
 
-    func add(type: TransactionType, amount: Double, description: String, account: String, transferAccount: String?, date: Date) async {
+    func add(type: TransactionType, amount: Double, description: String, account: String, transferAccount: String?, date: Date) async -> Bool {
         let dateString = Self.isoDate.string(from: date)
-        if let client = remoteClient, let accountID = remoteAccountIDs[account] {
+        if let client = remoteClient {
+            guard let accountID = remoteAccountIDs[account] else { return false }
+            if type == .transfer && transferAccount == nil { return false }
             do {
                 let transferID = transferAccount.flatMap { remoteAccountIDs[$0] }
                 try await client.create(accountID: accountID, transferAccountID: transferID, type: type, amount: amount, description: description, date: dateString)
-                await refreshRemote(); return
-            } catch { connectionStatus = "Server unavailable — local data" }
+                await refreshRemote(); return true
+            } catch { connectionStatus = "Server unavailable — local data"; return false }
         }
+        guard type != .transfer else { return false }
         transactions.append(TransactionItem(id: UUID(), type: type, amount: amount, description: description, account: account, date: dateString))
         transactions.sort { $0.date > $1.date }
+        return true
     }
 
     func addGoal(name: String, target: Double) async -> Bool {
