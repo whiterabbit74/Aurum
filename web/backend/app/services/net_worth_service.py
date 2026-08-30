@@ -286,6 +286,7 @@ async def get_net_worth_summary(session: AsyncSession, range_key: str) -> NetWor
     return NetWorthSummary(
         range=range_key,
         current=current,
+        asset_data_start_date=min((event[0] for event in asset_events), default=None),
         change_amount=change_amount,
         change_percent=change_percent,
         series=series,
