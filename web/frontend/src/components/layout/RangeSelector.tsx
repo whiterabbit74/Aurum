@@ -18,5 +18,9 @@ export function RangeSelector({ value, onChange }: RangeSelectorProps) {
     { value: "all", label: t("common.allShort") },
   ];
 
-  return <PillSelector options={ranges} value={value} onChange={onChange} />;
+  return (
+    <div className="min-w-0 max-w-full overflow-x-auto pb-0.5">
+      <PillSelector options={ranges} value={value} onChange={onChange} />
+    </div>
+  );
 }
