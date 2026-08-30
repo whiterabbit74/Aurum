@@ -530,6 +530,7 @@ struct AddTransactionView: View {
     @State private var amount = ""
     @State private var description = ""
     @State private var account = "Checking"
+    @State private var transferAccount = ""
     @State private var date = Date()
     @State private var error: String?
 
@@ -539,6 +540,7 @@ struct AddTransactionView: View {
             Picker("Type", selection: $type) {
                 Text("Expense").tag(TransactionType.expense)
                 Text("Income").tag(TransactionType.income)
+                Text("Transfer").tag(TransactionType.transfer)
             }.pickerStyle(.segmented)
             HStack {
                 TextField("Amount", text: $amount).textFieldStyle(.roundedBorder)
@@ -546,6 +548,11 @@ struct AddTransactionView: View {
             }
             TextField("Description", text: $description).textFieldStyle(.roundedBorder)
             Picker("Account", selection: $account) { ForEach(store.accounts, id: \.self, content: Text.init) }
+            if type == .transfer {
+                Picker("To account", selection: $transferAccount) {
+                    ForEach(store.accounts.filter { $0 != account }, id: \.self, content: Text.init)
+                }
+            }
             if let error { Text(error).font(.caption).foregroundStyle(.red) }
             HStack {
                 Spacer()
@@ -554,7 +561,10 @@ struct AddTransactionView: View {
                     guard let value = Double(amount.replacingOccurrences(of: ",", with: ".")), value > 0, !description.trimmingCharacters(in: .whitespaces).isEmpty else {
                         error = "Enter a positive amount and description."; return
                     }
-                    Task { await store.add(type: type, amount: value, description: description, account: account, date: date); dismiss() }
+                    if type == .transfer && (transferAccount.isEmpty || transferAccount == account) {
+                        error = "Choose a different destination account."; return
+                    }
+                    Task { await store.add(type: type, amount: value, description: description, account: account, transferAccount: type == .transfer ? transferAccount : nil, date: date); dismiss() }
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }
@@ -563,6 +573,12 @@ struct AddTransactionView: View {
             if !store.accounts.contains(account) {
                 account = store.accounts.first ?? ""
             }
+            if !store.accounts.contains(transferAccount) || transferAccount == account {
+                transferAccount = store.accounts.first { $0 != account } ?? ""
+            }
+        }
+        .onChange(of: account) { _, _ in
+            if transferAccount == account { transferAccount = store.accounts.first { $0 != account } ?? "" }
         }
     }
 }
@@ -994,8 +1010,8 @@ struct RemoteAPIClient {
         let _: RemoteRecurring = try await request("recurring", method: "POST", body: body)
     }
 
-    func create(accountID: Int, type: TransactionType, amount: Double, description: String, date: String) async throws {
-        let payload: [String: Any] = ["account_id": accountID, "category_id": NSNull(), "transfer_account_id": NSNull(), "type": type.rawValue, "amount": String(format: "%.2f", amount), "description": description, "date": date]
+    func create(accountID: Int, transferAccountID: Int?, type: TransactionType, amount: Double, description: String, date: String) async throws {
+        let payload: [String: Any] = ["account_id": accountID, "category_id": NSNull(), "transfer_account_id": transferAccountID ?? NSNull(), "type": type.rawValue, "amount": String(format: "%.2f", amount), "description": description, "date": date]
         let body = try JSONSerialization.data(withJSONObject: payload)
         let _: RemoteTransaction = try await request("transactions", method: "POST", body: body)
     }
@@ -1151,10 +1167,14 @@ struct RemoteAPIClient {
         } catch { connectionStatus = "Server unavailable — local data" }
     }
 
-    func add(type: TransactionType, amount: Double, description: String, account: String, date: Date) async {
+    func add(type: TransactionType, amount: Double, description: String, account: String, transferAccount: String?, date: Date) async {
         let dateString = Self.isoDate.string(from: date)
         if let client = remoteClient, let accountID = remoteAccountIDs[account] {
-            do { try await client.create(accountID: accountID, type: type, amount: amount, description: description, date: dateString); await refreshRemote(); return } catch { connectionStatus = "Server unavailable — local data" }
+            do {
+                let transferID = transferAccount.flatMap { remoteAccountIDs[$0] }
+                try await client.create(accountID: accountID, transferAccountID: transferID, type: type, amount: amount, description: description, date: dateString)
+                await refreshRemote(); return
+            } catch { connectionStatus = "Server unavailable — local data" }
         }
         transactions.append(TransactionItem(id: UUID(), type: type, amount: amount, description: description, account: account, date: dateString))
         transactions.sort { $0.date > $1.date }
