@@ -559,6 +559,11 @@ struct AddTransactionView: View {
             }
         }
         .padding(24).frame(width: 460)
+        .onAppear {
+            if !store.accounts.contains(account) {
+                account = store.accounts.first ?? ""
+            }
+        }
     }
 }
 
