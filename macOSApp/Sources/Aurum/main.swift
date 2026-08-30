@@ -31,6 +31,8 @@ struct AurumApp: App {
             let stored = try! JSONEncoder().encode(fullItem)
             let restored = try! JSONDecoder().decode(TransactionItem.self, from: stored)
             precondition(restored.externalID == "bank-1" && restored.merchant == "ARCO" && restored.currency == "USD" && restored.categoryDetailed == "transportation_fuel" && restored.location?.city == "Richmond" && restored.sourceJSON != nil)
+            let duplicateCategories = [RemoteCategory(id: 1, name: "Old", kind: "expense", parentID: nil), RemoteCategory(id: 1, name: "New", kind: "expense", parentID: nil)]
+            precondition(FinanceStore.categoryNamesByID(duplicateCategories)[1] == "New")
             print("JSON importer self-test: passed")
             Foundation.exit(EXIT_SUCCESS)
         }
@@ -1183,6 +1185,11 @@ struct RemoteAPIClient {
         let grouped = Dictionary(grouping: accounts) { accountTypes[$0] ?? "other" }
         return grouped.keys.sorted().map { type in (type, titles[type] ?? type.capitalized, grouped[type, default: []].sorted()) }
     }
+    static func categoryNamesByID(_ categories: [RemoteCategory]) -> [Int: String] {
+        categories.reduce(into: [Int: String]()) { result, category in
+            result[category.id] = category.name
+        }
+    }
     private func transactions(forMonth month: String) -> [TransactionItem] { transactions.filter { $0.date.hasPrefix(month) } }
     func income(forMonth month: String) -> Double { transactions(forMonth: month).filter { $0.type == .income }.reduce(0) { $0 + $1.amount } }
     func expenses(forMonth month: String) -> Double { transactions(forMonth: month).filter { $0.type == .expense }.reduce(0) { $0 + $1.amount } }
@@ -1280,9 +1287,7 @@ struct RemoteAPIClient {
             }.sorted { $0.date == $1.date ? $0.id.uuidString > $1.id.uuidString : $0.date > $1.date }
             budgets = (try? await client.budgetStatus()) ?? []
             categories = (try? await client.categories()) ?? categories
-            let namesByID = categories.reduce(into: [Int: String]()) { result, category in
-                result[category.id] = category.name
-            }
+            let namesByID = Self.categoryNamesByID(categories)
             categoryParents = categories.reduce(into: [:]) { result, child in
                 guard let parentID = child.parentID, let parentName = namesByID[parentID] else { return }
                 result[child.name] = parentName
