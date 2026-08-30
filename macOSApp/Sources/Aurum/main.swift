@@ -212,7 +212,12 @@ struct DashboardView: View {
                     Card {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack {
-                                Text("Capital").font(.headline)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Capital").font(.headline)
+                                    Text(store.capitalValue.formatted(.currency(code: "USD")))
+                                        .font(.title2.weight(.semibold))
+                                        .contentTransition(.numericText())
+                                }
                                 Spacer()
                                 Picker("Capital period", selection: $capitalRange) {
                                     ForEach(["30d", "90d", "1y", "3y", "5y", "all"], id: \.self) { range in
