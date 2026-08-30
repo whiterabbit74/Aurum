@@ -141,18 +141,40 @@ struct ContentView: View {
             .frame(minWidth: 210, idealWidth: 230, maxWidth: 280)
             .layoutPriority(1)
 
-            pageView
-                .frame(minWidth: 680, maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 0) {
+                HStack {
+                    Spacer()
+                    themeMenu
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 10)
                 .background(Color.surface0)
+                Divider()
+                pageView
+                    .frame(minWidth: 680, maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.surface0)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task { await store.refreshRemote() }
         .preferredColorScheme(theme.colorScheme)
     }
 
+    private var themeMenu: some View {
+        Menu {
+            ForEach(Theme.allCases) { item in
+                Button(item.label) { theme = item }
+            }
+        } label: {
+            Label("Theme: \(theme.label)", systemImage: "circle.lefthalf.filled")
+        }
+        .menuStyle(.borderlessButton)
+        .help("Choose the appearance for the whole app")
+    }
+
     @ViewBuilder private var pageView: some View {
         switch selection {
-        case "Dashboard": DashboardView(theme: $theme, store: store) { category, month in
+        case "Dashboard": DashboardView(store: store) { category, month in
             transactionCategory = category
             transactionAccount = nil
             transactionMonth = month
@@ -200,7 +222,6 @@ struct SettingsWindow: View {
 }
 
 struct DashboardView: View {
-    @Binding var theme: Theme
     @ObservedObject var store: FinanceStore
     let onCategorySelected: (String, String) -> Void
     @State private var selectedMonth = FinanceStore.currentMonthKey
@@ -238,18 +259,6 @@ struct DashboardView: View {
                         }
                         .menuStyle(.borderlessButton)
                         .frame(width: 86)
-                    }
-                    HStack(spacing: 6) {
-                        Text("Theme").foregroundStyle(.secondary)
-                        Menu {
-                            ForEach(Theme.allCases) { item in
-                                Button(item.label) { theme = item }
-                            }
-                        } label: {
-                            selectorLabel(theme.label)
-                        }
-                        .menuStyle(.borderlessButton)
-                        .frame(width: 104)
                     }
                 }
 
