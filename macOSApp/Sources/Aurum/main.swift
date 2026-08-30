@@ -1300,7 +1300,6 @@ struct RemoteAPIClient {
             }
             goals = (try? await client.goals()) ?? []
             recurring = (try? await client.recurring()) ?? []
-            await refreshCapital(range: "1y")
             assets = (try? await client.assets()) ?? assets
             connectionStatus = "PostgreSQL server"
         } catch { connectionStatus = "Server unavailable — local data" }
