@@ -543,8 +543,16 @@ struct AddTransactionView: View {
     @State private var description = ""
     @State private var account = "Checking"
     @State private var transferAccount = ""
+    @State private var categoryID: Int?
     @State private var date = Date()
     @State private var error: String?
+
+    private var availableCategories: [RemoteCategory] {
+        let kind = type == .income ? "income" : "expense"
+        let categories = store.categories.filter { $0.kind == kind }
+        return categories.filter { $0.parentID == nil }.sorted { $0.name < $1.name } +
+            categories.filter { $0.parentID != nil }.sorted { $0.name < $1.name }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -553,7 +561,9 @@ struct AddTransactionView: View {
                 Text("Expense").tag(TransactionType.expense)
                 Text("Income").tag(TransactionType.income)
                 Text("Transfer").tag(TransactionType.transfer)
-            }.pickerStyle(.segmented)
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: type) { _, _ in categoryID = nil }
             HStack {
                 TextField("Amount", text: $amount).textFieldStyle(.roundedBorder)
                 DatePicker("Date", selection: $date, displayedComponents: .date)
@@ -563,6 +573,13 @@ struct AddTransactionView: View {
             if type == .transfer {
                 Picker("To account", selection: $transferAccount) {
                     ForEach(store.accounts.filter { $0 != account }, id: \.self, content: Text.init)
+                }
+            } else if !availableCategories.isEmpty {
+                Picker("Category", selection: $categoryID) {
+                    Text("No category").tag(nil as Int?)
+                    ForEach(availableCategories, id: \.id) { category in
+                        Text(category.parentID == nil ? category.name : "  ↳ \(category.name)").tag(Optional(category.id))
+                    }
                 }
             }
             if let error { Text(error).font(.caption).foregroundStyle(.red) }
@@ -577,7 +594,7 @@ struct AddTransactionView: View {
                         error = "Choose a different destination account."; return
                     }
                     Task {
-                        if await store.add(type: type, amount: value, description: description, account: account, transferAccount: type == .transfer ? transferAccount : nil, date: date) {
+                        if await store.add(type: type, amount: value, description: description, account: account, transferAccount: type == .transfer ? transferAccount : nil, categoryID: type == .transfer ? nil : categoryID, date: date) {
                             dismiss()
                         } else {
                             error = "Could not save the transaction to the server. Nothing was added."
@@ -1144,8 +1161,8 @@ struct RemoteAPIClient {
         let _: RemoteRecurring = try await request("recurring", method: "POST", body: body)
     }
 
-    func create(accountID: Int, transferAccountID: Int?, type: TransactionType, amount: Double, description: String, date: String) async throws {
-        let payload: [String: Any] = ["account_id": accountID, "category_id": NSNull(), "transfer_account_id": transferAccountID ?? NSNull(), "type": type.rawValue, "amount": String(format: "%.2f", amount), "description": description, "date": date]
+    func create(accountID: Int, transferAccountID: Int?, categoryID: Int?, type: TransactionType, amount: Double, description: String, date: String) async throws {
+        let payload: [String: Any] = ["account_id": accountID, "category_id": categoryID ?? NSNull(), "transfer_account_id": transferAccountID ?? NSNull(), "type": type.rawValue, "amount": String(format: "%.2f", amount), "description": description, "date": date]
         let body = try JSONSerialization.data(withJSONObject: payload)
         let _: RemoteTransaction = try await request("transactions", method: "POST", body: body)
     }
@@ -1305,14 +1322,14 @@ struct RemoteAPIClient {
         } catch { connectionStatus = "Server unavailable — local data" }
     }
 
-    func add(type: TransactionType, amount: Double, description: String, account: String, transferAccount: String?, date: Date) async -> Bool {
+    func add(type: TransactionType, amount: Double, description: String, account: String, transferAccount: String?, categoryID: Int?, date: Date) async -> Bool {
         let dateString = Self.isoDate.string(from: date)
         if let client = remoteClient {
             guard let accountID = remoteAccountIDs[account] else { return false }
             if type == .transfer && transferAccount == nil { return false }
             do {
                 let transferID = transferAccount.flatMap { remoteAccountIDs[$0] }
-                try await client.create(accountID: accountID, transferAccountID: transferID, type: type, amount: amount, description: description, date: dateString)
+                try await client.create(accountID: accountID, transferAccountID: transferID, categoryID: categoryID, type: type, amount: amount, description: description, date: dateString)
                 await refreshRemote(); return true
             } catch { connectionStatus = "Server unavailable — local data"; return false }
         }
