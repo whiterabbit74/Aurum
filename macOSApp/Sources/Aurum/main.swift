@@ -290,7 +290,15 @@ struct TransactionsView: View {
 
     private var topLevelCategories: [RemoteCategory] {
         store.categories
-            .filter { $0.parentID == nil }
+            .filter { category in
+                guard category.parentID == nil else { return false }
+                switch filterType {
+                case .expense: return category.kind == "expense"
+                case .income: return category.kind == "income"
+                case .transfer: return false
+                case nil: return true
+                }
+            }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
@@ -383,7 +391,7 @@ struct TransactionsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             .onChange(of: search) { _, _ in page = 1 }
-            .onChange(of: filterType) { _, _ in page = 1 }
+            .onChange(of: filterType) { _, _ in categoryFilter = nil; subcategoryFilter = nil; page = 1 }
             .onChange(of: monthFilter) { _, _ in page = 1 }
             .onChange(of: categoryFilter) { _, _ in subcategoryFilter = nil; page = 1 }
             .onChange(of: subcategoryFilter) { _, _ in page = 1 }
