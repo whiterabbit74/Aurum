@@ -201,13 +201,14 @@ struct DashboardView: View {
                     .frame(width: 120)
                 }
 
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
-                    MetricCard(title: "Net cash flow", value: store.net(forMonth: selectedMonth).formatted(.currency(code: "USD")), delta: selectedMonth, tint: .blue)
-                    MetricCard(title: "This month", value: store.expenses(forMonth: selectedMonth).formatted(.currency(code: "USD")), delta: "expenses", tint: .green)
-                    MetricCard(title: "Savings rate", value: store.savingsRate(forMonth: selectedMonth).formatted(.percent.precision(.fractionLength(1))), delta: "income minus expenses", tint: .orange)
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
+                    MetricCard(title: "Real income", value: store.income(forMonth: selectedMonth).formatted(.currency(code: "USD")), delta: "paychecks, refunds", tint: .green)
+                    MetricCard(title: "Spent", value: store.expenses(forMonth: selectedMonth).formatted(.currency(code: "USD")), delta: "excludes transfers", tint: .red)
+                    MetricCard(title: "Net", value: store.net(forMonth: selectedMonth).formatted(.currency(code: "USD")), delta: "income minus spending", tint: store.net(forMonth: selectedMonth) >= 0 ? .green : .red)
+                    MetricCard(title: "Savings rate", value: store.savingsRate(forMonth: selectedMonth).formatted(.percent.precision(.fractionLength(1))), delta: "share left after spending", tint: .orange)
                 }
 
-                HStack(alignment: .top, spacing: 14) {
+                VStack(alignment: .leading, spacing: 14) {
                     Card {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack {
@@ -238,7 +239,7 @@ struct DashboardView: View {
                             Spacer(minLength: 0)
                         }
                     }
-                    .frame(width: 280, height: 320)
+                    .frame(maxWidth: .infinity)
                 }
             }
             .padding(30)
