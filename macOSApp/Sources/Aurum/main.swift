@@ -1097,13 +1097,19 @@ struct RemoteAPIClient {
     func balance(for account: String) -> Double { remoteAccountBalances[account] ?? transactions.filter { $0.account == account }.reduce(0) { $0 + $1.signedAmount } }
 
     func refreshCapital(range: String) async {
-        guard let client = remoteClient, let netWorth = try? await client.netWorth(range: range) else { return }
-        var history = netWorth.series.map { ($0.date, Double($0.value) ?? 0) }
-        let current = Double(netWorth.current) ?? 0
-        if history.isEmpty || abs((history.last?.1 ?? 0) - current) > 0.005 {
-            history.append((Self.isoDate.string(from: Date()), current))
+        guard let client = remoteClient else { return }
+        do {
+            let netWorth = try await client.netWorth(range: range)
+            var history = netWorth.series.map { ($0.date, Double($0.value) ?? 0) }
+            let current = Double(netWorth.current) ?? 0
+            if history.isEmpty || abs((history.last?.1 ?? 0) - current) > 0.005 {
+                history.append((Self.isoDate.string(from: Date()), current))
+            }
+            print("Capital refresh range=\(range) current=\(current) points=\(history.count) last=\(history.last?.1 ?? 0)")
+            remoteCapitalHistory = history
+        } catch {
+            print("Capital refresh failed range=\(range): \(error)")
         }
-        remoteCapitalHistory = history
     }
 
     func refreshRemote() async {
