@@ -723,7 +723,30 @@ struct WorkspaceView: View {
         case "Cash Flow":
             Card { VStack(alignment: .leading, spacing: 14) { SummaryGrid(items: [("Income", money(store.totalIncome)), ("Expenses", money(store.totalExpenses)), ("Net", money(store.netCashFlow))]); Text("Monthly cash flow").font(.headline); ForEach(store.monthlyCashFlow, id: \.month) { row in Button { onMonthSelected(row.month) } label: { PageRow(label: row.month, value: money(row.net), detail: "income \(money(row.income)) · expenses \(money(row.expenses))", progress: nil, color: row.net >= 0 ? .green : .orange) }.buttonStyle(.plain) }; if store.monthlyCashFlow.isEmpty { Text("No transactions loaded yet.").foregroundStyle(.secondary) } } }
         case "Accounts":
-            Card { VStack(alignment: .leading, spacing: 12) { ForEach(store.accountGroups, id: \.type) { group in VStack(alignment: .leading, spacing: 0) { Text(group.title).font(.headline).padding(.bottom, 4); ForEach(group.accounts, id: \.self) { account in Button { onAccountSelected(account) } label: { PageRow(label: account, value: money(store.balance(for: account)), detail: "USD account", progress: nil, color: group.type == "credit_card" ? .red : .blue) }.buttonStyle(.plain) } } } } }
+            Card {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(store.accountGroups, id: \.type) { group in
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(group.title).font(.headline).padding(.bottom, 4)
+                            ForEach(group.accounts, id: \.self) { account in
+                                Button { onAccountSelected(account) } label: {
+                                    PageRow(label: account, value: money(store.balance(for: account)), detail: "USD account", progress: nil, color: group.type == "credit_card" ? .red : .blue)
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    if !store.assets.isEmpty {
+                        Divider().padding(.vertical, 4)
+                        Text("Investment assets").font(.headline)
+                        ForEach(store.assets, id: \.id) { asset in
+                            PageRow(label: asset.name, value: money(asset.value), detail: "\(asset.assetClass) · as of \(asset.asOfDate)", progress: nil, color: .orange)
+                        }
+                    }
+                    if store.accountGroups.isEmpty && store.assets.isEmpty {
+                        Text("No accounts loaded yet.").foregroundStyle(.secondary)
+                    }
+                }
+            }
         case "Categories":
             Card { VStack(alignment: .leading, spacing: 0) { Text("Expense categories").font(.headline).padding(.bottom, 10); ForEach(store.categories.filter { $0.kind == "expense" && $0.parentID == nil }, id: \.id) { parent in Button { onCategorySelected(parent.name, nil) } label: { PageRow(label: parent.name, value: money(store.categoryTotals.first(where: { $0.name == parent.name })?.amount ?? 0), detail: "loaded expenses", progress: store.categoryShare(store.categoryTotals.first(where: { $0.name == parent.name })?.amount ?? 0), color: .orange) }.buttonStyle(.plain); ForEach(store.categories.filter { $0.kind == "expense" && $0.parentID == parent.id }, id: \.id) { child in Button { onCategorySelected(parent.name, child.name) } label: { PageRow(label: "  ↳ \(child.name)", value: money(store.categoryAmount(child.name)), detail: "subcategory", progress: nil, color: .blue) }.buttonStyle(.plain) } }; if store.categoryTotals.isEmpty { Text("No categorized expenses loaded yet.").foregroundStyle(.secondary) } } }
         case "Budgets":
