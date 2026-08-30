@@ -401,6 +401,7 @@ struct TransactionsView: View {
             Card {
                 VStack(spacing: 0) {
                     HStack {
+                        Text("").frame(width: 22)
                         Text("Date").frame(width: 100, alignment: .leading)
                         Text("Description").frame(maxWidth: .infinity, alignment: .leading)
                         Text("Type").frame(width: 90, alignment: .leading)
@@ -412,6 +413,9 @@ struct TransactionsView: View {
                     Divider()
                     ForEach(visible) { item in
                         HStack {
+                            Image(systemName: item.type == .income ? "arrow.down.left" : (item.type == .transfer ? "arrow.left.arrow.right" : "arrow.up.right"))
+                                .foregroundStyle(item.type == .income ? .green : (item.type == .transfer ? .secondary : .red))
+                                .frame(width: 22)
                             Text(item.date).frame(width: 100, alignment: .leading).foregroundStyle(.secondary)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.description)
