@@ -227,8 +227,12 @@ struct DashboardView: View {
                                 .pickerStyle(.segmented)
                                 .frame(width: 300)
                             }
-                            NetWorthChart(values: store.capitalHistory)
-                                .frame(height: 260)
+                            if store.connectionStatus.hasPrefix("Connecting") {
+                                ProgressView().frame(maxWidth: .infinity, minHeight: 260)
+                            } else {
+                                NetWorthChart(values: store.capitalHistory)
+                                    .frame(height: 260)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -1110,10 +1114,9 @@ struct RemoteAPIClient {
             if history.isEmpty || abs((history.last?.1 ?? 0) - current) > 0.005 {
                 history.append((Self.isoDate.string(from: Date()), current))
             }
-            print("Capital refresh range=\(range) current=\(current) points=\(history.count) last=\(history.last?.1 ?? 0)")
             remoteCapitalHistory = history
         } catch {
-            print("Capital refresh failed range=\(range): \(error)")
+            remoteCapitalHistory = []
         }
     }
 
