@@ -203,7 +203,8 @@ struct DashboardView: View {
                         } label: {
                             selectorLabel(monthLabel(selectedMonth))
                         }
-                        .frame(width: 76)
+                        .menuStyle(.borderlessButton)
+                        .frame(width: 94)
                         Text("Year").foregroundStyle(.secondary)
                         Menu {
                             ForEach(yearOptions, id: \.self) { year in
@@ -212,7 +213,8 @@ struct DashboardView: View {
                         } label: {
                             selectorLabel(selectedYear)
                         }
-                        .frame(width: 70)
+                        .menuStyle(.borderlessButton)
+                        .frame(width: 86)
                     }
                     HStack(spacing: 6) {
                         Text("Theme").foregroundStyle(.secondary)
@@ -223,7 +225,8 @@ struct DashboardView: View {
                         } label: {
                             selectorLabel(theme.label)
                         }
-                        .frame(width: 76)
+                        .menuStyle(.borderlessButton)
+                        .frame(width: 104)
                     }
                 }
 
@@ -309,8 +312,6 @@ struct DashboardView: View {
     private func selectorLabel(_ text: String) -> some View {
         HStack(spacing: 4) {
             Text(text)
-            Image(systemName: "chevron.down")
-                .font(.caption2.weight(.semibold))
         }
         .foregroundStyle(.primary)
         .padding(.horizontal, 8)
