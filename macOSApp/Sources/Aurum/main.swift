@@ -118,14 +118,18 @@ struct ContentView: View {
                 .listStyle(.sidebar)
 
                 Divider()
-                HStack {
-                    Image(systemName: "person.crop.circle.fill")
-                        .foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Personal workspace").font(.caption.weight(.medium))
-                        Text(store.connectionStatus).font(.caption2).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Image(systemName: "person.crop.circle.fill")
+                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Personal workspace").font(.caption.weight(.medium))
+                            Text("Aurum").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        Spacer()
                     }
-                    Spacer()
+                    ConnectionBadge(status: store.connectionStatus, count: store.transactions.count)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(16)
             }
@@ -190,17 +194,33 @@ struct DashboardView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    ConnectionBadge(status: store.connectionStatus, count: store.transactions.count)
-                    Picker("Month", selection: $selectedMonth) {
-                        ForEach(store.availableMonths, id: \.self) { month in Text(month).tag(month) }
-                    }
-                    .frame(width: 110)
-                    Picker("Theme", selection: $theme) {
-                        ForEach(Theme.allCases) { item in
-                            Text(item.label).tag(item)
+                    HStack(spacing: 6) {
+                        Text("Month").foregroundStyle(.secondary)
+                        Picker("Month", selection: monthSelection) {
+                            ForEach(monthOptions, id: \.self) { month in
+                                Text(monthLabel(month)).tag(String(month.suffix(2)))
+                            }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(width: 76)
+                        Text("Year").foregroundStyle(.secondary)
+                        Picker("Year", selection: yearSelection) {
+                            ForEach(yearOptions, id: \.self) { year in Text(year).tag(year) }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(width: 70)
                     }
-                    .frame(width: 120)
+                    HStack(spacing: 6) {
+                        Text("Theme").foregroundStyle(.secondary)
+                        Picker("Theme", selection: $theme) {
+                            ForEach(Theme.allCases) { item in Text(item.label).tag(item) }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(width: 76)
+                    }
                 }
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
@@ -257,6 +277,41 @@ struct DashboardView: View {
             .frame(maxWidth: 1180, alignment: .leading)
         }
         .task(id: capitalRange) { await store.refreshCapital(range: capitalRange) }
+    }
+
+    private var selectedYear: String { String(selectedMonth.prefix(4)) }
+
+    private var yearOptions: [String] {
+        Set(store.availableMonths.map { String($0.prefix(4)) } + [selectedYear]).sorted(by: >)
+    }
+
+    private var monthOptions: [String] {
+        let options = store.availableMonths.filter { $0.hasPrefix(selectedYear) }.sorted()
+        return options.isEmpty ? [selectedMonth] : options
+    }
+
+    private var monthSelection: Binding<String> {
+        Binding(
+            get: { String(selectedMonth.suffix(2)) },
+            set: { selectedMonth = "\(selectedYear)-\($0)" }
+        )
+    }
+
+    private var yearSelection: Binding<String> {
+        Binding(
+            get: { selectedYear },
+            set: { year in
+                let candidate = "\(year)-\(selectedMonth.suffix(2))"
+                selectedMonth = store.availableMonths.contains(candidate)
+                    ? candidate
+                    : (store.availableMonths.first { $0.hasPrefix("\(year)-") } ?? candidate)
+            }
+        )
+    }
+
+    private func monthLabel(_ key: String) -> String {
+        guard let month = Int(key.suffix(2)), (1...12).contains(month) else { return key }
+        return Calendar.current.shortMonthSymbols[month - 1]
     }
 }
 
