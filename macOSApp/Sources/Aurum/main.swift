@@ -1079,10 +1079,11 @@ struct RemoteAPIClient {
     }
     var capitalHistory: [(date: String, value: Double)] {
         if !remoteCapitalHistory.isEmpty { return remoteCapitalHistory }
-        let openingCapital = totalAccountBalance - netCashFlow
+        let currentCapital = totalAccountBalance + totalAssetValue
+        let openingCapital = currentCapital - netCashFlow
         var history = cumulativeCashFlow.map { ($0.date, openingCapital + $0.value) }
         let today = Self.isoDate.string(from: Date())
-        if history.last?.0 != today { history.append((today, totalAccountBalance)) }
+        if history.last?.0 != today { history.append((today, currentCapital)) }
         return history
     }
     var totalAssetValue: Double { assets.reduce(0) { $0 + $1.value } }
@@ -1097,7 +1098,12 @@ struct RemoteAPIClient {
 
     func refreshCapital(range: String) async {
         guard let client = remoteClient, let netWorth = try? await client.netWorth(range: range) else { return }
-        remoteCapitalHistory = netWorth.series.map { ($0.date, Double($0.value) ?? 0) }
+        var history = netWorth.series.map { ($0.date, Double($0.value) ?? 0) }
+        let current = Double(netWorth.current) ?? 0
+        if history.isEmpty || abs((history.last?.1 ?? 0) - current) > 0.005 {
+            history.append((Self.isoDate.string(from: Date()), current))
+        }
+        remoteCapitalHistory = history
     }
 
     func refreshRemote() async {
