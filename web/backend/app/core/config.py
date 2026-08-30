@@ -25,9 +25,6 @@ class Settings(BaseSettings):
     # Comma-separated list of origins allowed to call the API (frontend dev server, etc.)
     cors_origins: str = "*"
 
-    # Calendar dates shown to the user must not depend on the container's UTC clock.
-    timezone: str = "America/Los_Angeles"
-
     @property
     def database_url(self) -> str:
         return (

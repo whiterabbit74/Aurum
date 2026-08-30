@@ -19,7 +19,6 @@ from itertools import groupby
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.clock import today
 from app.models.account import Account
 from app.models.asset import Asset, AssetValuation
 from app.models.enums import AccountType, AssetClass, CapitalRole, RiskLevel, TransactionType
@@ -247,7 +246,7 @@ def _resolve_start_date(range_key: str, cash_events: list[tuple[date_, Decimal]]
 
 
 async def get_net_worth_summary(session: AsyncSession, range_key: str) -> NetWorthSummary:
-    today = today()
+    today = date_.today()
     cash_events = await _cash_cumulative_events(session)
     asset_events, class_totals, current_by_asset = await _asset_events_and_class_totals(session)
     capital_roles = await _capital_role_summary(session, current_by_asset)
