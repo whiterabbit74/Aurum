@@ -199,6 +199,12 @@ export interface AssetUpdateInput {
   risk_level?: RiskLevel;
 }
 
+export interface AssetValuation {
+  id: number;
+  value: string;
+  as_of_date: string;
+}
+
 export interface AssetValuationInput {
   value: string;
   as_of_date: string;

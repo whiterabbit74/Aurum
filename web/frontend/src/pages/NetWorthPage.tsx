@@ -7,6 +7,7 @@ import { AssetAllocationCard } from "@/components/networth/AssetAllocationCard";
 import { CapitalRoleSummaryCard } from "@/components/networth/CapitalRoleSummaryCard";
 import { RiskAllocationCard } from "@/components/networth/RiskAllocationCard";
 import { AssetsTable } from "@/components/networth/AssetsTable";
+import { InvestmentHistoryCard } from "@/components/networth/InvestmentHistoryCard";
 import { AssetFormModal } from "@/components/networth/AssetFormModal";
 import { AlertBanner } from "@/components/insights/AlertBanner";
 import { useNetWorthSummary } from "@/hooks/useNetWorth";
@@ -52,6 +53,8 @@ export function NetWorthPage() {
       <CapitalRoleSummaryCard roles={summary?.capital_roles ?? []} isLoading={isSummaryLoading} />
 
       <RiskAllocationCard riskLevels={summary?.risk_levels ?? []} isLoading={isSummaryLoading} />
+
+      <InvestmentHistoryCard assets={assets ?? []} />
 
       <Card>
         <CardHeader>

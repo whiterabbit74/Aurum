@@ -62,6 +62,8 @@ const ru = {
   "netWorth.noChartData": "Пока нет данных для графика.",
   "netWorth.assetsTitlePrefix": "Активы",
   "netWorth.myAssetsTitle": "Мои активы",
+  "netWorth.investmentHistoryTitle": "История инвестиционных счетов",
+  "netWorth.investmentHistoryEmpty": "Истории оценок пока нет.",
   "netWorth.confirmDeleteAsset": "Удалить актив «{{name}}»?",
   "netWorth.capitalByType": "Капитал по типу",
 
@@ -476,6 +478,8 @@ const en: Record<keyof typeof ru, string> = {
   "netWorth.noChartData": "No data for the chart yet.",
   "netWorth.assetsTitlePrefix": "Assets",
   "netWorth.myAssetsTitle": "My assets",
+  "netWorth.investmentHistoryTitle": "Investment account history",
+  "netWorth.investmentHistoryEmpty": "No valuation history yet.",
   "netWorth.confirmDeleteAsset": "Delete asset “{{name}}”?",
   "netWorth.capitalByType": "Capital by type",
 
