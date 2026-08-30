@@ -1280,7 +1280,9 @@ struct RemoteAPIClient {
             }.sorted { $0.date == $1.date ? $0.id.uuidString > $1.id.uuidString : $0.date > $1.date }
             budgets = (try? await client.budgetStatus()) ?? []
             categories = (try? await client.categories()) ?? categories
-            let namesByID = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
+            let namesByID = categories.reduce(into: [Int: String]()) { result, category in
+                result[category.id] = category.name
+            }
             categoryParents = categories.reduce(into: [:]) { result, child in
                 guard let parentID = child.parentID, let parentName = namesByID[parentID] else { return }
                 result[child.name] = parentName
