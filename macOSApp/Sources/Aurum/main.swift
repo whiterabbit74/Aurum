@@ -47,6 +47,9 @@ struct AurumApp: App {
             .frame(minWidth: 980, minHeight: 640)
         }
         .windowStyle(.hiddenTitleBar)
+        WindowGroup("Settings", id: "settings") {
+            SettingsWindow()
+        }
         .commands {
             SidebarCommands()
         }
@@ -67,6 +70,7 @@ enum Theme: String, CaseIterable, Identifiable {
 }
 
 struct ContentView: View {
+    @Environment(\.openWindow) private var openWindow
     @Binding var theme: Theme
     @State private var selection = "Dashboard"
     @State private var transactionCategory: String?
@@ -88,7 +92,6 @@ struct ContentView: View {
         ("Advice", "lightbulb"),
         ("ROI Calculator", "percent"),
         ("Recurring", "arrow.clockwise"),
-        ("Import", "square.and.arrow.down"),
     ]
 
     var body: some View {
@@ -111,8 +114,10 @@ struct ContentView: View {
                         }
                     }
                     Section("Workspace") {
-                        Label("Settings", systemImage: "gearshape")
-                            .tag("Settings")
+                        Button { openWindow(id: "settings") } label: {
+                            Label("Settings", systemImage: "gearshape")
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .listStyle(.sidebar)
@@ -154,7 +159,6 @@ struct ContentView: View {
             selection = "Transactions"
         }
         case "Transactions": TransactionsView(store: store, initialCategory: transactionCategory, initialSubcategory: transactionSubcategory, initialAccount: transactionAccount, initialMonth: transactionMonth)
-        case "Import": ImportView(store: store)
         default: WorkspaceView(title: selection, store: store, theme: $theme) { account in
             transactionAccount = account
             transactionCategory = nil
@@ -173,6 +177,25 @@ struct ContentView: View {
             selection = "Transactions"
         }
         }
+    }
+}
+
+struct SettingsWindow: View {
+    @AppStorage("aurum.theme") private var themeRaw = Theme.system.rawValue
+    @StateObject private var store = FinanceStore()
+
+    private var theme: Binding<Theme> {
+        Binding(
+            get: { Theme(rawValue: themeRaw) ?? .system },
+            set: { themeRaw = $0.rawValue }
+        )
+    }
+
+    var body: some View {
+        SettingsView(store: store)
+            .frame(minWidth: 560, idealWidth: 620, minHeight: 520, idealHeight: 620)
+            .task { await store.refreshRemote() }
+            .preferredColorScheme(theme.wrappedValue.colorScheme)
     }
 }
 
@@ -546,35 +569,20 @@ struct ImportView: View {
     @State private var message: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Import").font(.system(size: 28, weight: .semibold, design: .rounded))
-                Text("Load transactions from a bank CSV or JSON export.").foregroundStyle(.secondary)
-                Card {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Label("Supported JSON", systemImage: "curlybraces")
-                            .font(.headline)
-                        Text("Arrays, a transactions object, accounts with nested transactions, and canonical bank exports. Required fields are date and amount; all other fields are preserved.")
-                            .foregroundStyle(.secondary)
-                        Button { showingImporter = true } label: {
-                            Label("Choose CSV or JSON", systemImage: "folder")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
-                    }
-                }
-                Card {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Current data").font(.headline)
-                        Text("\(store.transactions.count) transactions loaded from \(store.connectionStatus)")
-                        Text("The macOS app reads and writes transaction data through the remote FastAPI/PostgreSQL server.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Import transactions", systemImage: "square.and.arrow.down").font(.headline)
+            Text("CSV and normalized JSON exports are supported. Required JSON fields are date and amount; other fields are preserved.")
+                .foregroundStyle(.secondary)
+            Button { showingImporter = true } label: {
+                Label("Choose CSV or JSON", systemImage: "folder")
             }
-            .padding(30)
-            .frame(maxWidth: 900, alignment: .topLeading)
+            .buttonStyle(.borderedProminent)
+            Text("\(store.transactions.count) transactions loaded from \(store.connectionStatus)")
+                .font(.caption).foregroundStyle(.secondary)
+            if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
         }
+        .padding(18)
+        .background(Color.surface1, in: RoundedRectangle(cornerRadius: 12))
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json, .commaSeparatedText, .plainText]) { result in
             switch result {
             case .success(let url):
@@ -729,7 +737,6 @@ struct WorkspaceView: View {
         case "Recurring":
             RecurringView(store: store)
         case "ROI Calculator": ROIView()
-        case "Settings": SettingsView(store: store, theme: $theme)
         default: EmptyView()
         }
     }
@@ -835,7 +842,6 @@ struct EmptyWorkspaceCard: View {
 
 struct SettingsView: View {
     @ObservedObject var store: FinanceStore
-    @Binding var theme: Theme
     @AppStorage("aurum.apiBase") private var apiBase = "https://mktorder.com/moneysjdnfksdjn/api"
     @AppStorage("aurum.apiUser") private var apiUser = "aurum"
     @State private var password = ""
@@ -844,12 +850,6 @@ struct SettingsView: View {
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 14) {
-                Label("Appearance", systemImage: "circle.lefthalf.filled").font(.headline)
-                Picker("Theme", selection: $theme) {
-                    ForEach(Theme.allCases) { item in Text(item.label).tag(item) }
-                }
-                .frame(width: 180)
-
                 Label("Remote FastAPI server", systemImage: "server.rack").font(.headline)
                 TextField("API URL", text: $apiBase).textFieldStyle(.roundedBorder)
                 TextField("Username", text: $apiUser).textFieldStyle(.roundedBorder)
@@ -861,9 +861,7 @@ struct SettingsView: View {
                 }
                 if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
 
-                Label("Import formats", systemImage: "doc.badge.gearshape").font(.headline)
-                Text("CSV and normalized JSON exports are supported. Unknown JSON fields are retained by the server importer.")
-                    .foregroundStyle(.secondary)
+                ImportView(store: store)
             }
         }
     }
