@@ -1350,13 +1350,19 @@ enum CSVParser {
 
 struct NetWorthChart: View {
     let values: [(date: String, value: Double)]
-    @StateObject private var controller = ChartController()
-
     private var dataSignature: String { values.map { "\($0.date):\($0.value)" }.joined(separator: "|") }
 
     var body: some View {
+        NetWorthChartContent(values: values).id(dataSignature)
+    }
+}
+
+private struct NetWorthChartContent: View {
+    let values: [(date: String, value: Double)]
+    @StateObject private var controller = ChartController()
+
+    var body: some View {
         NativeChart(controller: controller)
-            .id(dataSignature)
             .task {
                 let series = controller.chart.addSeries(LineSeries.self, options: LineSeriesOptions())
                 let chartValues = values.isEmpty ? [("2000-01-01", 0)] : values
