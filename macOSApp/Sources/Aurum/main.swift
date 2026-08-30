@@ -254,9 +254,7 @@ struct DashboardView: View {
             .padding(30)
             .frame(maxWidth: 1180, alignment: .leading)
         }
-        .onChange(of: capitalRange) { _, range in
-            Task { await store.refreshCapital(range: range) }
-        }
+        .task(id: capitalRange) { await store.refreshCapital(range: capitalRange) }
     }
 }
 
@@ -682,9 +680,7 @@ struct NetWorthWorkspaceView: View {
                 }
             }
         }
-        .onChange(of: range) { _, selectedRange in
-            Task { await store.refreshCapital(range: selectedRange) }
-        }
+        .task(id: range) { await store.refreshCapital(range: range) }
     }
 
     private func money(_ value: Double) -> String { value.formatted(.currency(code: "USD")) }
