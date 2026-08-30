@@ -607,7 +607,7 @@ struct WorkspaceView: View {
     @ViewBuilder private var pageContent: some View {
         switch title {
         case "Net Worth":
-            Card { VStack(alignment: .leading, spacing: 14) { Text("Capital overview").font(.headline); SummaryGrid(items: [("Capital", money(store.capitalValue)), ("Accounts", money(store.totalAccountBalance)), ("Assets", money(store.totalAssetValue))]); Text("Accounts").font(.headline).padding(.top, 4); ForEach(store.accountGroups, id: \.type) { group in ForEach(group.accounts, id: \.self) { account in Button { onAccountSelected(account) } label: { PageRow(label: account, value: money(store.balance(for: account)), detail: group.title, progress: nil, color: group.type == "credit_card" ? .red : .blue) }.buttonStyle(.plain) } }; if !store.assets.isEmpty { Text("Investment assets").font(.headline).padding(.top, 4); ForEach(store.assets, id: \.id) { asset in PageRow(label: asset.name, value: money(asset.value), detail: "(asset.assetClass) · (asset.asOfDate)", progress: nil, color: .orange) } } } }
+            NetWorthWorkspaceView(store: store, onAccountSelected: onAccountSelected)
         case "Cash Flow":
             Card { VStack(alignment: .leading, spacing: 14) { SummaryGrid(items: [("Income", money(store.totalIncome)), ("Expenses", money(store.totalExpenses)), ("Net", money(store.netCashFlow))]); Text("Monthly cash flow").font(.headline); ForEach(store.monthlyCashFlow, id: \.month) { row in Button { onMonthSelected(row.month) } label: { PageRow(label: row.month, value: money(row.net), detail: "income \(money(row.income)) · expenses \(money(row.expenses))", progress: nil, color: row.net >= 0 ? .green : .orange) }.buttonStyle(.plain) }; if store.monthlyCashFlow.isEmpty { Text("No transactions loaded yet.").foregroundStyle(.secondary) } } }
         case "Accounts":
@@ -627,6 +627,63 @@ struct WorkspaceView: View {
         case "ROI Calculator": ROIView()
         case "Settings": Card { VStack(alignment: .leading, spacing: 14) { Label("Appearance", systemImage: "circle.lefthalf.filled").font(.headline); Picker("Theme", selection: $theme) { ForEach(Theme.allCases) { item in Text(item.label).tag(item) } }.frame(width: 180); Label("Remote PostgreSQL", systemImage: "server.rack").font(.headline); Text("Transactions are loaded from and saved to the configured Aurum FastAPI server. The API password is kept in the macOS Keychain.").foregroundStyle(.secondary); HStack { Text(store.connectionStatus).font(.caption).foregroundStyle(.secondary); Spacer(); Button("Refresh connection") { Task { await store.refreshRemote() } }.buttonStyle(.bordered) }; Label("Import formats", systemImage: "doc.badge.gearshape").font(.headline); Text("CSV and normalized JSON exports are supported. Unknown JSON fields are retained by the server importer.").foregroundStyle(.secondary) } }
         default: EmptyView()
+        }
+    }
+
+    private func money(_ value: Double) -> String { value.formatted(.currency(code: "USD")) }
+}
+
+struct NetWorthWorkspaceView: View {
+    @ObservedObject var store: FinanceStore
+    let onAccountSelected: (String) -> Void
+    @AppStorage("aurum.netWorth.capitalRange") private var range = "1y"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Card {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Capital").font(.headline)
+                            Text(store.capitalValue.formatted(.currency(code: "USD"))).font(.title2.weight(.semibold))
+                        }
+                        Spacer()
+                        Picker("Capital period", selection: $range) {
+                            ForEach(["30d", "90d", "1y", "3y", "5y", "all"], id: \.self) { Text($0.uppercased()).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 300)
+                    }
+                    if store.connectionStatus.hasPrefix("Connecting") {
+                        ProgressView().frame(maxWidth: .infinity, minHeight: 240)
+                    } else {
+                        NetWorthChart(values: store.capitalHistory).frame(height: 240)
+                    }
+                }
+            }
+            Card {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Capital overview").font(.headline)
+                    SummaryGrid(items: [("Capital", money(store.capitalValue)), ("Accounts", money(store.totalAccountBalance)), ("Assets", money(store.totalAssetValue))])
+                    Text("Accounts").font(.headline).padding(.top, 4)
+                    ForEach(store.accountGroups, id: \.type) { group in
+                        ForEach(group.accounts, id: \.self) { account in
+                            Button { onAccountSelected(account) } label: {
+                                PageRow(label: account, value: money(store.balance(for: account)), detail: group.title, progress: nil, color: group.type == "credit_card" ? .red : .blue)
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    if !store.assets.isEmpty {
+                        Text("Investment assets").font(.headline).padding(.top, 4)
+                        ForEach(store.assets, id: \.id) { asset in
+                            PageRow(label: asset.name, value: money(asset.value), detail: "\(asset.assetClass) · \(asset.asOfDate)", progress: nil, color: .orange)
+                        }
+                    }
+                }
+            }
+        }
+        .onChange(of: range) { _, selectedRange in
+            Task { await store.refreshCapital(range: selectedRange) }
         }
     }
 
