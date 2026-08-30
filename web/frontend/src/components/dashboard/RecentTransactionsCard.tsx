@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { ArrowLeftRight } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { getCategoryIcon } from "@/lib/icons";
 import { formatCurrency, formatTransactionDate } from "@/lib/format";
@@ -33,15 +34,15 @@ export function RecentTransactionsCard({ year, month }: RecentTransactionsCardPr
         ) : (
           <ul className="divide-y divide-gridline">
             {data.items.map((tx) => {
-              const Icon = getCategoryIcon(tx.category?.icon);
               const isTransfer = tx.type === "transfer";
               const isExpense = tx.type === "expense";
               const color = isTransfer ? "var(--text-muted)" : isExpense ? tx.category?.color ?? "var(--text-muted)" : "var(--success)";
+              const Icon = isTransfer ? ArrowLeftRight : getCategoryIcon(tx.category?.icon);
               return (
                 <li key={tx.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
                   <span
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
-                    style={{ backgroundColor: `${color}26` }}
+                    style={{ backgroundColor: color.startsWith("#") ? `${color}26` : "var(--surface-2)" }}
                   >
                     <Icon size={15} style={{ color }} />
                   </span>
