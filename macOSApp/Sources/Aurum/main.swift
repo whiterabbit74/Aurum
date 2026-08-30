@@ -1089,7 +1089,10 @@ struct RemoteAPIClient {
     var capitalValue: Double { remoteCapitalHistory.last?.value ?? (totalAccountBalance + totalAssetValue) }
     func categoryShare(_ amount: Double) -> Double { totalExpenses > 0 ? amount / totalExpenses : 0 }
     func categoryShare(_ amount: Double, total: Double) -> Double { total > 0 ? amount / total : 0 }
-    var totalAccountBalance: Double { accounts.reduce(0) { $0 + balance(for: $1) } }
+    // Keep account cash separate from investment assets, matching the web
+    // net-worth service and avoiding a double count when a broker is exposed
+    // as both an account and an asset.
+    var totalAccountBalance: Double { accounts.filter { accountTypes[$0] != "investment" }.reduce(0) { $0 + balance(for: $1) } }
     func balance(for account: String) -> Double { remoteAccountBalances[account] ?? transactions.filter { $0.account == account }.reduce(0) { $0 + $1.signedAmount } }
 
     func refreshCapital(range: String) async {
