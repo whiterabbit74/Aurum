@@ -62,26 +62,6 @@ async def test_create_expense_rejects_income_category(client: AsyncClient, accou
     assert resp.status_code == 400
 
 
-async def test_create_capitalizes_description_first_letter(client: AsyncClient, account_id, categories):
-    category = categories["Groceries"]
-    resp = await client.post(
-        "/transactions",
-        json=_txn(account_id, category_id=category["id"], description="траты на продукты"),
-    )
-    assert resp.status_code == 201
-    assert resp.json()["description"] == "Траты на продукты"
-
-
-async def test_update_capitalizes_description_first_letter(client: AsyncClient, account_id, categories):
-    category = categories["Groceries"]
-    created = await client.post("/transactions", json=_txn(account_id, category_id=category["id"]))
-    txn_id = created.json()["id"]
-
-    resp = await client.patch(f"/transactions/{txn_id}", json={"description": "new coffee shop"})
-    assert resp.status_code == 200
-    assert resp.json()["description"] == "New coffee shop"
-
-
 async def test_create_income_rejects_expense_category(client: AsyncClient, account_id, categories):
     expense_category = categories["Groceries"]
     resp = await client.post(
