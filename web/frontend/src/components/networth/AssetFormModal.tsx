@@ -48,7 +48,7 @@ export function AssetFormModal({ open, onClose, asset }: AssetFormModalProps) {
         name: asset.name,
         asset_class: asset.asset_class,
         value: asset.current_value,
-        as_of_date: todayIso(),
+        as_of_date: asset.as_of_date || todayIso(),
         notes: asset.notes ?? "",
         capital_role: asset.capital_role,
         monthly_cash_flow: asset.monthly_cash_flow ?? "",
@@ -79,7 +79,7 @@ export function AssetFormModal({ open, onClose, asset }: AssetFormModalProps) {
             risk_level: form.risk_level,
           },
         });
-        if (form.value !== asset.current_value) {
+        if (form.value !== asset.current_value || form.as_of_date !== asset.as_of_date) {
           await addValuation.mutateAsync({ id: asset.id, input: { value: form.value, as_of_date: form.as_of_date } });
         }
       } else {

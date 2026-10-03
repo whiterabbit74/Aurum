@@ -36,6 +36,10 @@ export function GoalContributionModal({ open, onClose, goal }: GoalContributionM
     event.preventDefault();
     if (!goal) return;
     setError(null);
+    if (Number(amount) === 0) {
+      setError(t("goal.contribution.nonzero"));
+      return;
+    }
 
     try {
       await addContribution.mutateAsync({ id: goal.id, input: { amount, date } });

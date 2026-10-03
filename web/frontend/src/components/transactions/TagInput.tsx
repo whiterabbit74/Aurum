@@ -56,7 +56,7 @@ export function TagInput({ value, onChange }: TagInputProps) {
       addTag(exactMatch);
       return;
     }
-    const created = await createTag.mutateAsync(trimmedQuery);
+    const created = await createTag.mutateAsync(trimmedQuery.slice(0, 50));
     addTag(created);
   }
 
@@ -95,6 +95,7 @@ export function TagInput({ value, onChange }: TagInputProps) {
         <input
           ref={inputRef}
           className="h-6 min-w-[8ch] flex-1 border-none bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted"
+          maxLength={50}
           value={query}
           placeholder={value.length === 0 ? t("transactions.form.tagsPlaceholder") : ""}
           onChange={(event) => {

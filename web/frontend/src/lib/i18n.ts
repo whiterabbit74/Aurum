@@ -317,6 +317,7 @@ const ru = {
   "goal.contribution.dateLabel": "Дата",
   "goal.contribution.hint": "Можно указать отрицательную сумму, если пришлось снять деньги с цели.",
   "goal.contribution.saveError": "Не удалось сохранить взнос. Проверьте данные и попробуйте снова.",
+  "goal.contribution.nonzero": "Сумма взноса не может быть нулём.",
 
   "recurring.empty":
     "Регулярных платежей пока нет. Добавьте зарплату, аренду или подписку, чтобы не заводить их вручную каждый раз.",
@@ -739,6 +740,7 @@ const en: Record<keyof typeof ru, string> = {
   "goal.contribution.dateLabel": "Date",
   "goal.contribution.hint": "You can enter a negative amount if you had to withdraw from the goal.",
   "goal.contribution.saveError": "Failed to save the contribution. Check the data and try again.",
+  "goal.contribution.nonzero": "The contribution amount cannot be zero.",
 
   "recurring.empty":
     "No recurring transactions yet. Add your salary, rent, or a subscription so you don't have to enter it manually every time.",

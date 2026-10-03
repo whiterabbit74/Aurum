@@ -39,11 +39,16 @@ export function AccountFormModal({ open, onClose, account }: AccountFormModalPro
     setError(null);
 
     try {
+      const opening_balance = form.opening_balance === "" ? "0" : form.opening_balance;
       if (account) {
-        await updateAccount.mutateAsync({ id: account.id, input: { ...form, opening_balance_date: form.opening_balance_date || null } });
+        await updateAccount.mutateAsync({
+          id: account.id,
+          input: { ...form, opening_balance, opening_balance_date: form.opening_balance_date || null },
+        });
       } else {
         await createAccount.mutateAsync({
           ...form,
+          opening_balance,
           currency: settings?.currency,
           opening_balance_date: form.opening_balance_date || null,
         });

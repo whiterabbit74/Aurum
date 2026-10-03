@@ -90,7 +90,7 @@ export function TransactionsPage() {
   const [search, setSearch] = useState("");
   useEffect(() => {
     const timeout = setTimeout(() => {
-      setSearch(searchInput.trim());
+      setSearch(searchInput.trim().slice(0, 255));
       setPage(1);
     }, 300);
     return () => clearTimeout(timeout);

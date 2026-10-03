@@ -175,6 +175,7 @@ export function RecurringFormModal({ open, onClose, recurring }: RecurringFormMo
           <Input
             id="recurring-description"
             required
+            maxLength={255}
             placeholder={t("transactions.form.descriptionPlaceholder")}
             value={form.description}
             onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))}
@@ -243,6 +244,7 @@ export function RecurringFormModal({ open, onClose, recurring }: RecurringFormMo
           <Label htmlFor="recurring-merchant">{t("transactions.form.merchantLabel")}</Label>
           <Input
             id="recurring-merchant"
+            maxLength={150}
             value={form.merchant}
             onChange={(event) => setForm((prev) => ({ ...prev, merchant: event.target.value }))}
           />

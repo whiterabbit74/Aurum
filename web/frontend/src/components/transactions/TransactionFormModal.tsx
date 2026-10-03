@@ -188,6 +188,7 @@ export function TransactionFormModal({ open, onClose, transaction }: Transaction
           <Input
             id="description"
             required
+            maxLength={255}
             placeholder={t("transactions.form.descriptionPlaceholder")}
             value={form.description}
             onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))}
@@ -262,6 +263,7 @@ export function TransactionFormModal({ open, onClose, transaction }: Transaction
           <Label htmlFor="merchant">{t("transactions.form.merchantLabel")}</Label>
           <Input
             id="merchant"
+            maxLength={150}
             value={form.merchant}
             onChange={(event) => setForm((prev) => ({ ...prev, merchant: event.target.value }))}
           />

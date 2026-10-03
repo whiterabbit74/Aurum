@@ -98,7 +98,7 @@ export function CsvImportPage() {
         skippedRows.push({ row: rowNumber, reason: t("transactions.import.errorBadAmount", { value: rawAmount || "—" }) });
         return;
       }
-      const description = rawDescription || rawMerchant;
+      const description = (rawDescription || rawMerchant).slice(0, 255);
       if (!description) {
         skippedRows.push({ row: rowNumber, reason: t("transactions.import.errorNoDescription") });
         return;
@@ -116,7 +116,7 @@ export function CsvImportPage() {
         type,
         amount: amountText,
         description,
-        merchant: rawMerchant || null,
+        merchant: rawMerchant ? rawMerchant.slice(0, 150) : null,
         notes: rawNotes ? `${marker} · ${rawNotes}` : marker,
         date: isoDate,
       });

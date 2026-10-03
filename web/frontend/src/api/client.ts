@@ -20,6 +20,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     try {
       const parsed = JSON.parse(body) as { detail?: unknown };
       if (typeof parsed.detail === "string") message = parsed.detail;
+      else if (Array.isArray(parsed.detail)) {
+        const text = parsed.detail
+          .map((item) => (item && typeof item === "object" && "msg" in item ? String(item.msg) : ""))
+          .filter(Boolean)
+          .join(" ");
+        if (text) message = text;
+      }
     } catch {
       // body wasn't JSON — fall back to the raw text set above
     }
