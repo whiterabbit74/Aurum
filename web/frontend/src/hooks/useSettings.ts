@@ -14,6 +14,7 @@ export function useUpdateAppSettings() {
     onSuccess: (data) => {
       queryClient.setQueryData(["settings"], data);
       setCurrency(data.currency);
+      queryClient.invalidateQueries({ queryKey: ["financial-alerts"] });
     },
   });
 }

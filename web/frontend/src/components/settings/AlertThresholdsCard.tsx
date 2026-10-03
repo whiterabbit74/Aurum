@@ -13,7 +13,7 @@ const MIN_DAYS = 1;
 const MAX_DAYS = 365;
 
 function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
+  return Math.min(max, Math.max(min, Math.round(value)));
 }
 
 export function AlertThresholdsCard() {

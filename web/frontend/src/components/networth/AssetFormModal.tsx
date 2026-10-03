@@ -3,6 +3,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Select } from "@/components/ui/Input";
 import { useAddAssetValuation, useCreateAsset, useUpdateAsset } from "@/hooks/useAssets";
+import { useAppSettings } from "@/hooks/useSettings";
 import { localIsoDate } from "@/lib/dateRange";
 import { useTranslation, type TranslationKey } from "@/lib/i18n";
 import type { Asset, AssetClass, CapitalRole, RiskLevel } from "@/types";
@@ -34,6 +35,7 @@ const EMPTY_FORM = {
 
 export function AssetFormModal({ open, onClose, asset }: AssetFormModalProps) {
   const { t } = useTranslation();
+  const { data: settings } = useAppSettings();
   const createAsset = useCreateAsset();
   const updateAsset = useUpdateAsset();
   const addValuation = useAddAssetValuation();
@@ -83,9 +85,14 @@ export function AssetFormModal({ open, onClose, asset }: AssetFormModalProps) {
           await addValuation.mutateAsync({ id: asset.id, input: { value: form.value, as_of_date: form.as_of_date } });
         }
       } else {
+        if (!settings?.currency) {
+          setError(t("netWorth.form.saveError"));
+          return;
+        }
         await createAsset.mutateAsync({
           name: form.name,
           asset_class: form.asset_class,
+          currency: settings.currency,
           value: form.value,
           as_of_date: form.as_of_date,
           notes: form.notes || null,

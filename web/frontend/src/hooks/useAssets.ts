@@ -8,6 +8,7 @@ function useInvalidateNetWorth() {
     queryClient.invalidateQueries({ queryKey: ["assets"] });
     queryClient.invalidateQueries({ queryKey: ["asset-valuations"] });
     queryClient.invalidateQueries({ queryKey: ["net-worth-summary"] });
+    queryClient.invalidateQueries({ queryKey: ["financial-alerts"] });
   };
 }
 
