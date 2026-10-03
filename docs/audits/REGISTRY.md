@@ -223,6 +223,7 @@
 - **Confidence:** high
 - **Location:** `web/backend/app/services/dashboard_service.py:38`, `web/backend/app/services/dashboard_service.py:51-65`
 - **Reproduction:** Расход с `category_id = null` входит в карточку «потрачено» и в знаменатель процентов. Кольцо строится внутренним join к `categories`, поэтому эта сумма в долях не появляется и проценты не складываются в 100.
+- **Evidence:** `spent` — сумма всех `EXPENSE` за месяц, без фильтра категории (`dashboard_service.py:38`). Доли считаются от этого `spent` (`_percent`). Выборка кольца делает `.join(Category, Category.id == Transaction.category_id)` (`dashboard_service.py:59`), поэтому строка без категории в группировку не попадает.
 - **Proposed fix:** отдельная доля «без категории» или вычитать такие суммы из знаменателя кольца и показывать их рядом.
 
 ### AUDIT-20261003-18 — Совет о норме сбережений сравнивает неравные месяцы
@@ -230,7 +231,8 @@
 - **Severity:** Medium
 - **Confidence:** high
 - **Location:** `web/backend/app/services/advice_service.py:118-138`
-- **Reproduction:** 3-го числа совет считает норму сбережений с 1-го по сегодня и сравнивает с полным прошлым месяцем. Порог срабатывает на незаконченном месяце и даёт ложное «норма упала» или «выросла».
+- **Reproduction:** 3-го числа совет сравнивает норму сбережений текущего календарного месяца с полным прошлым. Запрос не обрезается по сегодняшнему дню, но в текущем месяце ещё нет проводок за оставшиеся дни, поэтому норма выглядит упавшей или выросшей раньше времени.
+- **Evidence:** `_savings_rate_trend_advice` вызывает `get_dashboard_summary` для `(year, month)` и для предыдущего месяца (`advice_service.py:121-123`). Границы месяца — первое и последнее число, не «по сегодня». Порог `SAVINGS_RATE_TREND_THRESHOLD_POINTS` применяется к разнице этих двух полных окон.
 - **Proposed fix:** сравнивать только закрытые месяцы или нормировать оба периода на число прошедших дней.
 
 ### AUDIT-20261003-19 — Создание счёта отвечает балансом 0, подпись всегда «от нуля»
@@ -239,6 +241,7 @@
 - **Confidence:** high
 - **Location:** `web/backend/app/services/account_service.py:63-69`, `web/frontend/src/lib/i18n.ts:352`, `web/frontend/src/lib/i18n.ts:768`, `web/frontend/src/components/accounts/AccountList.tsx:105`
 - **Reproduction:** `POST /accounts` со стартовым остатком 10000 возвращает `balance: 0`. Комментарий в коде говорит «проводок ещё нет». Список после инвалидации считает верно, поэтому веб на мгновение скрывает ложь ответа. Подпись `account.balanceDerived` показывается, потому что `balance_is_derived` всегда True: «расчёт от нулевого остатка; банковский остаток не импортирован». Это неверно, если стартовый остаток задан, и подталкивает ввести его ещё раз проводкой.
+- **Evidence:** `create_account` заканчивается `_to_read(account, Decimal("0"))` (`account_service.py:69`), хотя `_account_balances` прибавил бы `opening_balance`. `_to_read` всегда ставит `balance_is_derived=True` (строка 50). Подпись в `AccountList.tsx:105` включается, если такой флаг есть хотя бы у одного счёта в группе.
 - **Proposed fix:** в ответе создания возвращать баланс из `_account_balances`. Подпись показывать только если стартовый остаток действительно 0 и проводок нет.
 
 ### AUDIT-20261003-20 — Тип счёта other пропадает из капитала
@@ -256,6 +259,7 @@
 - **Confidence:** high
 - **Location:** `macOSApp/Sources/Aurum/main.swift:266-268`, `macOSApp/Sources/Aurum/main.swift:278`, `macOSApp/Sources/Aurum/main.swift:831`, и те же `.currency(code: "USD")` на строках 846, 889, 987, 1025, 1041, 1097
 - **Reproduction:** Валюта настройки RUB. Веб ставит символ рубля на те же числа (конвертации курсов в продукте нет, это подпись). Mac показывает $. Число то же, символ нет. Поле `Account.currency` клиент для форматирования не читает.
+- **Evidence:** перечисленные вызовы — `.currency(code: "USD")` и `money()` на строке 831, которая тоже форматирует как USD. Модель ответа счетов на Mac поле валюты содержит, в эти подписи оно не передаётся.
 - **Proposed fix:** брать код валюты из настройки приложения, не зашивать USD. Курсы не выдумывать.
 
 ### AUDIT-20261003-22 — macOS подменяет удачный снимок пустым при частичном сбое
@@ -264,6 +268,7 @@
 - **Confidence:** high
 - **Location:** `macOSApp/Sources/Aurum/main.swift:1460-1489`, `macOSApp/Sources/Aurum/main.swift:1527-1545`
 - **Reproduction:** `importCSV` дописывает строки только в память. Надписи говорят «локально» и не говорят, что следующий `refreshRemote` заменяет массив `transactions` ответом сервера. CSV при этом на сервер не уходит. Если счета и транзакции с сервера прочитались, а `budgetStatus()` или `goals()` бросили ошибку, `try?` подставляет `[]` и затирает прошлый удачный список. Активы при той же ошибке предыдущее значение сохраняют. CLI-импорт с `try?` может завершиться нулём, ничего не записав.
+- **Evidence:** `refreshRemote` присваивает `budgets = (try? await client.budgetStatus()) ?? []` и то же для `goals` (`main.swift:1471-1478`). `assets` использует `?? assets`, то есть прошлое значение. `transactions` присваивается только внутри успешного `try` и при ошибке всего обновления не затирается; CSV, который ещё не ушёл на сервер, после успешного обновления заменяется серверным списком.
 - **Proposed fix:** не заменять бюджеты и цели пустым массивом при ошибке запроса. Перед обновлением предупреждать, что несинхронизированный CSV будет отброшен.
 
 ### AUDIT-20261003-23 — Крупный импорт упирается в лимит тела nginx
@@ -290,6 +295,7 @@
 - **Confidence:** high
 - **Location:** `web/frontend/src/lib/csv.ts:92-105`, вызов `parseAmount` в `web/frontend/src/pages/CsvImportPage.tsx:94`
 - **Reproduction:** Строка США `1,234` без центов становится 1.234 и уходит как 1.23. `1.234,56`, `1,234.56` и `1 234,56` разбираются верно: правило «последний из двух разделителей — десятичный» для пары символов работает. Ломается только тысячи без дробной части.
+- **Evidence:** при одной запятой `parseAmount` делает `value.replace(",", ".")` (`csv.ts:100-101`) и не смотрит, три ли цифры после неё. `CsvImportPage.tsx:94` передаёт результат в сумму импорта.
 - **Proposed fix:** если запятая одна и после неё ровно три цифры, считать её разделителем тысяч. То же для одинокой точки.
 
 ### AUDIT-20261003-26 — Enter в тегах выбирает не то имя
@@ -298,14 +304,16 @@
 - **Confidence:** high
 - **Location:** `web/frontend/src/components/transactions/TagInput.tsx:29-32`, `web/frontend/src/components/transactions/TagInput.tsx:56-59`
 - **Reproduction:** Подсказки — первые 8 тегов, в чьё имя входит введённая подстрока, в порядке ответа API. Enter берёт `suggestions[0]`, не точное и не самое короткое совпадение. Запрос `ent` может прикрепить `Current`, если он в списке раньше `Rent`. Точное совпадение используется только когда подсказок нет и тег создаётся.
+- **Evidence:** фильтр — `tag.name.toLowerCase().includes(...)` и `.slice(0, 8)` без сортировки (`TagInput.tsx:29-32`). `handleKeyDown` на Enter вызывает `addTag(suggestions[0])`, если массив не пуст (`TagInput.tsx:57-59`). `exactMatch` в этой ветке не читается.
 - **Proposed fix:** при точном совпадении брать его; иначе сортировать по началу строки, затем по длине имени.
 
 ### AUDIT-20261003-27 — Баланс счетов отстаёт до 30 секунд
 
 - **Severity:** Medium
 - **Confidence:** high
-- **Location:** `web/frontend/src/main.tsx:9-15`, `web/frontend/src/hooks/useTransactions.ts:16-25`, `web/frontend/src/hooks/useRecurring.ts:16-25`, `web/frontend/src/hooks/useAccounts.ts:13`
+- **Location:** `web/frontend/src/main.tsx:9-15`, `web/frontend/src/hooks/useTransactions.ts:16-25`, `web/frontend/src/hooks/useRecurring.ts:16-25`, `web/frontend/src/hooks/useAccounts.ts:13`, `web/frontend/src/hooks/useAccounts.ts:22`
 - **Reproduction:** `staleTime` запросов — 30 секунд. Создание и правка проводки и проведение регулярного платежа инвалидируют транзакции, дашборд, net worth, отчёты, бюджеты, алерты, советы и кэшфлоу. Ключ `accounts` не инвалидируется. Правка стартового остатка инвалидирует счета и не инвалидирует `net-worth-summary`. Пользователь, который только что смотрел счета, до 30 секунд видит старый баланс. Это не вечное расхождение: по истечении staleTime запрос уходит снова.
+- **Evidence:** `QueryClient` задаёт `staleTime: 30_000` (`main.tsx:12`). Списки инвалидации в `useTransactions` и `useRecurring` ключа `accounts` не содержат. `useUpdateAccount` на успехе инвалидирует только `accounts` (строка 22). Удаление счёта net worth инвалидирует, правка стартового остатка — нет.
 - **Proposed fix:** после проводки инвалидировать `accounts`. После смены стартового остатка и оценки актива инвалидировать net worth и историю оценок.
 
 ## Lower-confidence findings
@@ -316,6 +324,7 @@
 - **Confidence:** high
 - **Location:** `web/backend/app/db/seed.py:54-76`
 - **Reproduction:** Дефолтную категорию можно переименовать, удалить нельзя. При следующем старте посев ищет пару имя+вид. Старого имени нет, вставляется вторая дефолтная категория с исходным именем. Данные проводок не затираются. Это не сброс базы: основной счёт и настройки создаются только если их ещё нет.
+- **Evidence:** `seed_default_categories` строит множество `(name, kind)` и пропускает вставку только при точном совпадении (`seed.py:55-60`). Отдельного ключа «эта строка уже посеяна» нет.
 - **Proposed fix:** помечать посеянные строки стабильным ключом, не именем.
 
 ### AUDIT-20261003-29 — Текст исключения рестора возвращается клиенту
@@ -324,6 +333,7 @@
 - **Confidence:** high
 - **Location:** `web/backend/app/services/backup_service.py:231-233`
 - **Reproduction:** Любое исключение внутри рестора откатывает транзакцию и поднимает HTTP 400 с текстом `Restore failed, no changes were made: {exc}`. Откат настоящий, частично применённого рестора нет. Наружу уходит текст исключения SQLAlchemy или Python.
+- **Evidence:** ветка `except Exception` делает `session.rollback()` и `raise HTTPException(400, f"Restore failed, no changes were made: {exc}")` (`backup_service.py:231-233`). Commit стоит выше, в успешном пути.
 - **Proposed fix:** клиенту отдавать короткий код ошибки, текст исключения оставлять в логе сервера.
 
 ### AUDIT-20261003-30 — Маркер направления перевода ищется подстрокой
@@ -332,6 +342,7 @@
 - **Confidence:** medium
 - **Location:** `web/backend/app/services/transfer_flow.py:6-8`
 - **Reproduction:** Знак перевода — сумма, если в `notes` есть подстрока `transfer_direction=in`, иначе минус. Заметка человека с этой подстрокой переворачивает обе ноги, если у строки ещё и задан связанный счёт. Обычная ручная форма такой заметки не пишет. Нужно само содержимое заметки.
+- **Evidence:** `transfer_delta` возвращает `amount`, если `notes and "transfer_direction=in" in notes`, иначе `-amount` (`transfer_flow.py:8`). Это подстрока, не отдельное поле и не токен с границей.
 - **Proposed fix:** хранить направление отдельным полем или искать маркер как целый токен в начале заметки.
 
 ### AUDIT-20261003-31 — Форма счёта не сохраняет валюту из настроек
@@ -340,6 +351,7 @@
 - **Confidence:** medium
 - **Location:** `web/backend/app/schemas/account.py:12`, `web/frontend/src/components/accounts/AccountFormModal.tsx` (в теле создания нет `currency`)
 - **Reproduction:** `AccountCreate.currency` по умолчанию USD. Форма шлёт имя, тип и стартовый остаток. Настройка валюты на вебе — подпись форматирования, курсы не считаются, поэтому числа не конвертируются неправильно. Расходится сохранённый ISO-код счёта и подпись на экране, если в настройках не USD. Путает ли это на практике, по одному осмотру не доказать: веб код счёта для подписи не читает.
+- **Evidence:** `AccountBase.currency` имеет `default="USD"` (`schemas/account.py:12`). `EMPTY_FORM` в `AccountFormModal.tsx` поля `currency` не содержит, создание шлёт этот объект как есть. Отдельного FX-слоя в сервисах нет, поэтому это расхождение подписи, не неправильная конвертация.
 - **Proposed fix:** при создании подставлять `default_currency` из настроек. Конвертацию не добавлять, пока её нет в модели.
 
 ## Repository coverage report
