@@ -22,6 +22,9 @@ class Category(Base):
     # Fixed slot ordering keeps the donut chart's category order stable across renders.
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Stable id for a seeded row. Rename and recolor keep this, so the next
+    # boot does not insert a second copy of the original name.
+    seed_key: Mapped[str | None] = mapped_column(String(50), nullable=True, unique=True)
     # Self-referential, one level deep only (routes/categories.py rejects a
     # parent that itself has a parent) — a subcategory ("Alcohol" under
     # "Groceries"). SET NULL so deleting a parent turns its children back

@@ -25,6 +25,11 @@ class AccountBackup(BaseModel):
     currency: str
     color: str | None
     is_archived: bool
+    # Defaulted so a backup exported before opening balances were included
+    # still imports. A file that has the fields keeps them instead of
+    # resetting every account to zero.
+    opening_balance: Decimal = Decimal("0")
+    opening_balance_date: date_ | None = None
 
 
 class CategoryBackup(BaseModel):
@@ -37,6 +42,9 @@ class CategoryBackup(BaseModel):
     color: str
     sort_order: int
     is_default: bool
+    # Null on backups exported before seed_key existed. Restore still works;
+    # the next boot fills the key by name.
+    seed_key: str | None = None
     # Defaulted so a backup exported before subcategories existed still
     # imports cleanly under the same format version.
     parent_id: int | None = None

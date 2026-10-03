@@ -29,7 +29,7 @@ async def read_budgets(session: AsyncSession = Depends(get_session)) -> list[Bud
 
 @router.get("/status", response_model=BudgetStatusResponse)
 async def read_budget_status(
-    year: int = Query(default_factory=lambda: date.today().year, ge=2000, le=2100),
+    year: int = Query(default_factory=lambda: date.today().year, ge=1, le=9999),
     month: int = Query(default_factory=lambda: date.today().month, ge=1, le=12),
     session: AsyncSession = Depends(get_session),
 ) -> BudgetStatusResponse:

@@ -1,3 +1,5 @@
+from datetime import date as date_
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -14,7 +16,11 @@ _EAGER = (selectinload(Asset.valuations),)
 
 
 def _to_read(asset: Asset) -> AssetRead:
-    latest = asset.valuations[-1] if asset.valuations else None
+    # valuations are ordered by as_of_date. A future mark is not today's value;
+    # net worth already ignores it, and this list has to match.
+    today = date_.today()
+    current = [item for item in asset.valuations if item.as_of_date <= today]
+    latest = current[-1] if current else None
     return AssetRead(
         id=asset.id,
         name=asset.name,

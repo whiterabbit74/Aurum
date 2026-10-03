@@ -106,6 +106,10 @@ async def _unbudgeted_top_category_advice(session: AsyncSession, year: int, mont
         category = await session.get(Category, cat_id)
         if category is None:
             continue
+        # Covered by the parent's budget. get_budget_status rolls the child's
+        # spend up, so flagging the child as unbudgeted would contradict it.
+        if category.parent_id in budgeted_ids:
+            continue
         return AdviceItem(
             key="unbudgeted_top_category",
             tone="neutral",
@@ -116,8 +120,10 @@ async def _unbudgeted_top_category_advice(session: AsyncSession, year: int, mont
 
 
 async def _savings_rate_trend_advice(session: AsyncSession, year: int, month: int) -> AdviceItem | None:
-    """This month's savings rate (net / real_income) vs. last month's, when
-    the swing is large enough to be worth mentioning."""
+    """Last month's savings rate vs the month before it. The in-progress
+    month is left out: a few days of spending is not comparable to a full
+    previous month."""
+    year, month = _previous_month(year, month)
     current = await get_dashboard_summary(session, year, month)
     prev_year, prev_month = _previous_month(year, month)
     previous = await get_dashboard_summary(session, prev_year, prev_month)

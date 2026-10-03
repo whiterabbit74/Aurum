@@ -3,7 +3,7 @@ import calendar
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -43,10 +43,12 @@ async def get_dashboard_summary(session: AsyncSession, year: int, month: int) ->
     # back to the transaction's own category when it has no parent.
     Parent = aliased(Category)
     effective_id = func.coalesce(Category.parent_id, Category.id)
-    effective_name = func.coalesce(Parent.name, Category.name)
-    effective_color = func.coalesce(Parent.color, Category.color)
-    effective_icon = func.coalesce(Parent.icon, Category.icon)
-    effective_sort = func.coalesce(Parent.sort_order, Category.sort_order)
+    # Expenses with no category used to vanish from the ring while still
+    # counting in `spent`, so the slices no longer added up to the total.
+    effective_name = func.coalesce(Parent.name, Category.name, literal("Uncategorized"))
+    effective_color = func.coalesce(Parent.color, Category.color, literal(OTHER_SLICE_COLOR))
+    effective_icon = func.coalesce(Parent.icon, Category.icon, literal("ellipsis"))
+    effective_sort = func.coalesce(Parent.sort_order, Category.sort_order, literal(10_000))
 
     breakdown_stmt = (
         select(
@@ -56,7 +58,8 @@ async def get_dashboard_summary(session: AsyncSession, year: int, month: int) ->
             effective_icon.label("icon"),
             func.coalesce(func.sum(Transaction.amount), 0).label("amount"),
         )
-        .join(Category, Category.id == Transaction.category_id)
+        .select_from(Transaction)
+        .outerjoin(Category, Category.id == Transaction.category_id)
         .outerjoin(Parent, Parent.id == Category.parent_id)
         .where(
             Transaction.date >= start,

@@ -19,6 +19,7 @@ from app.schemas.transaction import (
     TransactionRead,
     TransactionUpdate,
 )
+from app.services.transfer_flow import ensure_transfer_shape
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -63,7 +64,7 @@ async def _ensure_category_matches_type(
 
 @router.get("", response_model=TransactionPage)
 async def list_transactions(
-    year: int | None = Query(default=None, ge=2000, le=2100),
+    year: int | None = Query(default=None, ge=1, le=9999),
     month: int | None = Query(default=None, ge=1, le=12),
     start_date: date_ | None = Query(default=None),
     end_date: date_ | None = Query(default=None),
@@ -93,8 +94,11 @@ async def list_transactions(
         stmt = stmt.where(Transaction.date <= end_date)
         count_stmt = count_stmt.where(Transaction.date <= end_date)
     if account_id is not None:
-        stmt = stmt.where(Transaction.account_id == account_id)
-        count_stmt = count_stmt.where(Transaction.account_id == account_id)
+        # A transfer is one row. The destination account's ledger has to
+        # include it, or the listed rows cannot add up to that account's balance.
+        account_clause = or_(Transaction.account_id == account_id, Transaction.transfer_account_id == account_id)
+        stmt = stmt.where(account_clause)
+        count_stmt = count_stmt.where(account_clause)
     if category_id is not None:
         category = await session.get(Category, category_id)
         category_ids = [category_id]
@@ -176,8 +180,32 @@ async def bulk_create_transactions(
     for item in payload.items:
         await _ensure_category_matches_type(session, item.category_id, item.type)
 
-    transactions = []
+    # Re-importing the same bank file must not insert a second copy. The
+    # importer's marker is the `[import:…]` prefix of notes.
+    markers = {
+        (item.notes or "").split(" · ", 1)[0]
+        for item in payload.items
+        if (item.notes or "").startswith("[import:")
+    }
+    existing_markers: set[str] = set()
+    if markers:
+        notes_rows = await session.execute(select(Transaction.notes).where(Transaction.notes.startswith("[import:")))
+        existing_markers = {note.split(" · ", 1)[0] for note in notes_rows.scalars().all() if note}
+    # The same marker twice in one request is a duplicate too. Checking only
+    # the database let the first import of a file insert both copies.
+    fresh_items = []
+    seen_markers: set[str] = set()
     for item in payload.items:
+        notes = item.notes or ""
+        marker = notes.split(" · ", 1)[0] if notes.startswith("[import:") else ""
+        if marker and (marker in existing_markers or marker in seen_markers):
+            continue
+        if marker:
+            seen_markers.add(marker)
+        fresh_items.append(item)
+
+    transactions = []
+    for item in fresh_items:
         transaction = Transaction(**item.model_dump(exclude={"tag_ids"}))
         transaction.tags = await _resolve_tags(session, item.tag_ids)
         transactions.append(transaction)
@@ -201,6 +229,19 @@ async def update_transaction(
     effective_type = updates.get("type", transaction.type)
     effective_category_id = updates.get("category_id", transaction.category_id)
     await _ensure_category_matches_type(session, effective_category_id, effective_type)
+    effective_account_id = updates.get("account_id", transaction.account_id)
+    effective_transfer_account_id = updates.get("transfer_account_id", transaction.transfer_account_id)
+    effective_notes = updates.get("notes", transaction.notes)
+    try:
+        ensure_transfer_shape(
+            effective_type,
+            effective_account_id,
+            effective_transfer_account_id,
+            effective_category_id,
+            effective_notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     for field, value in updates.items():
         setattr(transaction, field, value)
     if payload.tag_ids is not None:

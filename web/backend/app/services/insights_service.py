@@ -96,19 +96,38 @@ async def _idle_cash_account_count(session: AsyncSession, threshold_amount: Deci
         return 0
 
     # Same derivation account_service._account_balances uses — balance is
-    # never stored, only ever summed from the full transaction history — plus
-    # tracking the most recent date that touched each account along the way.
-    rows = await session.execute(
-        select(Transaction.type, Transaction.amount, Transaction.account_id, Transaction.transfer_account_id, Transaction.date, Transaction.notes)
+    # never stored. Opening balance counts, and the opening date (or the day
+    # the account was created) counts as activity so a new funded account is
+    # not immediately "idle".
+    openings = await session.execute(
+        select(Account.id, Account.opening_balance, Account.opening_balance_date, Account.created_at).where(
+            Account.id.in_(eligible_ids)
+        )
     )
     balances: dict[int, Decimal] = defaultdict(Decimal)
     last_activity: dict[int, date] = {}
+    today = date.today()
+    for account_id, opening_balance, opening_date, created_at in openings.all():
+        # A future opening is not cash sitting idle today, and it is not
+        # activity either — same cutoff as the live account balance.
+        if opening_date is None or opening_date <= today:
+            balances[account_id] = opening_balance or Decimal("0")
+        if opening_date is not None and opening_date <= today:
+            last_activity[account_id] = opening_date
+        elif created_at is not None and (opening_date is None or opening_date > today):
+            last_activity[account_id] = created_at.date()
+
+    rows = await session.execute(
+        select(Transaction.type, Transaction.amount, Transaction.account_id, Transaction.transfer_account_id, Transaction.date, Transaction.notes)
+    )
 
     def touch(account_id: int | None, tx_date: date) -> None:
         if account_id in eligible_ids and (account_id not in last_activity or tx_date > last_activity[account_id]):
             last_activity[account_id] = tx_date
 
     for tx_type, amount, account_id, transfer_account_id, tx_date, notes in rows.all():
+        if tx_date > today:
+            continue
         if tx_type == TransactionType.INCOME:
             balances[account_id] += amount
         elif tx_type == TransactionType.EXPENSE:

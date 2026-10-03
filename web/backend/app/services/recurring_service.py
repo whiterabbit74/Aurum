@@ -18,6 +18,7 @@ from app.models.enums import CategoryKind, RecurringFrequency, TransactionType
 from app.models.recurring import RecurringTransaction
 from app.models.transaction import Transaction
 from app.schemas.recurring import RecurringTransactionCreate, RecurringTransactionRead, RecurringTransactionUpdate
+from app.services.transfer_flow import ensure_transfer_shape
 
 _EAGER = (
     selectinload(RecurringTransaction.account),
@@ -62,10 +63,44 @@ def _advance(day: date_, frequency: RecurringFrequency) -> date_:
         return day.replace(year=day.year + 1, day=28)
 
 
+def _on_anchor_day(anchor: date_, year: int, month: int) -> date_:
+    # Feb 29 anchors fall back to Feb 28 in non-leap years, same as _advance.
+    return date_(year, month, min(anchor.day, calendar.monthrange(year, month)[1]))
+
+
 def _next_due_date(recurring: RecurringTransaction) -> date_:
-    if recurring.last_posted_date is None:
-        return recurring.anchor_date
-    return _advance(recurring.last_posted_date, recurring.frequency)
+    """Next occurrence of the anchor, strictly after the last post.
+
+    The day of month (and the weekday) come from anchor_date. Advancing from
+    last_posted_date's own day would stick a 31st on the 28th after February,
+    and a late post would move every later occurrence.
+    """
+    anchor = recurring.anchor_date
+    last = recurring.last_posted_date
+    if last is None:
+        return anchor
+    if recurring.frequency == RecurringFrequency.WEEKLY:
+        if last.weekday() == anchor.weekday():
+            return _advance(last, recurring.frequency)
+        ahead = (anchor.weekday() - last.weekday()) % 7
+        return last + timedelta(days=ahead or 7)
+    if recurring.frequency == RecurringFrequency.MONTHLY:
+        # The post covers the current month. The following occurrence is the
+        # anchor day in the next month, so February's 28th does not become
+        # the permanent day and an early post cannot fire again on the 31st.
+        year = last.year + (1 if last.month == 12 else 0)
+        month = 1 if last.month == 12 else last.month + 1
+        return _on_anchor_day(anchor, year, month)
+    try:
+        candidate = anchor.replace(year=last.year)
+    except ValueError:
+        candidate = date_(last.year, 2, 28)
+    if candidate <= last:
+        try:
+            candidate = anchor.replace(year=last.year + 1)
+        except ValueError:
+            candidate = date_(last.year + 1, 2, 28)
+    return candidate
 
 
 def _to_read(recurring: RecurringTransaction) -> RecurringTransactionRead:
@@ -145,9 +180,33 @@ async def delete_recurring(session: AsyncSession, recurring_id: int) -> None:
 
 async def post_recurring(session: AsyncSession, recurring_id: int) -> RecurringTransactionRead:
     """Creates a real Transaction from the template, dated today, and moves
-    last_posted_date forward — the only thing that advances the schedule."""
-    recurring = await _get_or_404(session, recurring_id)
+    last_posted_date forward — the only thing that advances the schedule.
+
+    Refuses a second post for the same occurrence, a paused template, and a
+    transfer whose destination account is gone. The row lock stops two clicks
+    from both passing the due check before either commits.
+    """
+    result = await session.execute(
+        select(RecurringTransaction).options(*_EAGER).where(RecurringTransaction.id == recurring_id).with_for_update()
+    )
+    recurring = result.scalar_one_or_none()
+    if recurring is None:
+        raise HTTPException(status_code=404, detail="Recurring transaction not found")
     today = date_.today()
+    if not recurring.is_active:
+        raise HTTPException(status_code=400, detail="Recurring transaction is paused")
+    if _next_due_date(recurring) > today:
+        raise HTTPException(status_code=400, detail="Recurring transaction is not due")
+    try:
+        ensure_transfer_shape(
+            recurring.type,
+            recurring.account_id,
+            recurring.transfer_account_id,
+            recurring.category_id,
+            recurring.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     session.add(
         Transaction(

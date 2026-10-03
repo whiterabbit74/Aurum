@@ -14,65 +14,84 @@ from app.models.category import Category
 from app.models.enums import AccountType, CategoryKind
 from app.models.settings import AppSettings
 
-# (name, icon, color) — order doubles as sort_order / palette slot index.
+# (seed_key, name, icon, color) — list order doubles as sort_order / palette slot.
+# seed_key stays on the row after a rename or a color change.
 DEFAULT_EXPENSE_CATEGORIES = [
-    ("Housing & Utilities", "home", "#2a78d6"),  # slot 1 blue
-    ("Groceries", "shopping-basket", "#1baf7a"),  # slot 3 aqua
-    ("Dining Out", "utensils", "#eb6834"),  # slot 2 orange
-    ("Transportation", "car", "#4a3aa7"),  # slot 7 violet
-    ("Health & Fitness", "heart-pulse", "#e34948"),  # slot 8 red
-    ("Shopping", "shopping-bag", "#eda100"),  # slot 4 yellow
-    ("Entertainment", "clapperboard", "#e87ba4"),  # slot 5 magenta
-    ("Subscriptions", "repeat", "#008300"),  # slot 6 green
+    ("housing", "Housing & Utilities", "home", "#2a78d6"),  # slot 1 blue
+    ("groceries", "Groceries", "shopping-basket", "#1baf7a"),  # slot 3 aqua
+    ("dining", "Dining Out", "utensils", "#eb6834"),  # slot 2 orange
+    ("transportation", "Transportation", "car", "#4a3aa7"),  # slot 7 violet
+    ("health", "Health & Fitness", "heart-pulse", "#e34948"),  # slot 8 red
+    ("shopping", "Shopping", "shopping-bag", "#eda100"),  # slot 4 yellow
+    ("entertainment", "Entertainment", "clapperboard", "#e87ba4"),  # slot 5 magenta
+    ("subscriptions", "Subscriptions", "repeat", "#008300"),  # slot 6 green
 ]
 
 DEFAULT_INCOME_CATEGORIES = [
-    ("Salary", "banknote", "#2a78d6"),
-    ("Freelance", "briefcase", "#1baf7a"),
-    ("Investments", "trending-up", "#4a3aa7"),
-    ("Gifts", "gift", "#e87ba4"),
-    ("Business Income", "building-2", "#eb6834"),
-    ("Rental Income", "key", "#eda100"),
-    ("Benefits", "hand-coins", "#008300"),
-    ("Item Sales", "tag", "#e34948"),
-    ("Other Income", "plus-circle", "#898781"),
-    ("Interest Income", "percent", "#1baf7a"),
-    ("Tax Refunds", "receipt", "#eda100"),
-    ("Cash Back & Rewards", "badge-dollar-sign", "#008300"),
-    ("Refunds", "rotate-ccw", "#e87ba4"),
+    ("salary", "Salary", "banknote", "#2a78d6"),
+    ("freelance", "Freelance", "briefcase", "#1baf7a"),
+    ("investments", "Investments", "trending-up", "#4a3aa7"),
+    ("gifts_income", "Gifts", "gift", "#e87ba4"),
+    ("business", "Business Income", "building-2", "#eb6834"),
+    ("rental", "Rental Income", "key", "#eda100"),
+    ("benefits", "Benefits", "hand-coins", "#008300"),
+    ("item_sales", "Item Sales", "tag", "#e34948"),
+    ("other_income", "Other Income", "plus-circle", "#898781"),
+    ("interest", "Interest Income", "percent", "#1baf7a"),
+    ("tax_refunds", "Tax Refunds", "receipt", "#eda100"),
+    ("cash_back", "Cash Back & Rewards", "badge-dollar-sign", "#008300"),
+    ("refunds", "Refunds", "rotate-ccw", "#e87ba4"),
 ]
 
 EXTRA_EXPENSE_CATEGORIES = [
-    ("Services", "wrench", "#008300"),
-    ("Travel", "plane", "#eda100"),
-    ("Financial", "landmark", "#e34948"),
-    ("Gifts & Donations", "gift", "#e87ba4"),
-    ("Other Expenses", "ellipsis", "#898781"),
+    ("services", "Services", "wrench", "#008300"),
+    ("travel", "Travel", "plane", "#eda100"),
+    ("financial", "Financial", "landmark", "#e34948"),
+    ("gifts", "Gifts & Donations", "gift", "#e87ba4"),
+    ("other_expenses", "Other Expenses", "ellipsis", "#898781"),
 ]
 
 
 async def seed_default_categories(session: AsyncSession) -> None:
-    existing_result = await session.execute(select(Category.name, Category.kind))
-    existing = {(name, kind) for name, kind in existing_result.all()}
-    order_result = await session.execute(select(Category.sort_order).order_by(Category.sort_order.desc()).limit(1))
-    order = (order_result.scalar_one_or_none() or -1) + 1
-    for name, icon, color in DEFAULT_EXPENSE_CATEGORIES + EXTRA_EXPENSE_CATEGORIES:
-        if (name, CategoryKind.EXPENSE) in existing:
-            continue
+    rows = list((await session.execute(select(Category))).scalars().all())
+    seen_keys = {row.seed_key for row in rows if row.seed_key}
+    by_name = {(row.name, row.kind): row for row in rows}
+    # Rows seeded before seed_key existed, or renamed without a recolor, still
+    # match icon+color+kind once. After this boot they carry seed_key.
+    unmarked = [row for row in rows if row.is_default and row.seed_key is None]
+    order = max((row.sort_order for row in rows), default=-1) + 1
+    dirty = False
+
+    def adopt(key: str, name: str, icon: str, color: str, kind: CategoryKind) -> None:
+        nonlocal order, dirty
+        if key in seen_keys:
+            return
+        match = by_name.get((name, kind))
+        if match is None:
+            match = next((row for row in unmarked if (row.icon, row.color, row.kind) == (icon, color, kind)), None)
+        if match is not None and match.seed_key not in (None, key):
+            match = None
+        if match is not None:
+            match.seed_key = key
+            seen_keys.add(key)
+            if match in unmarked:
+                unmarked.remove(match)
+            dirty = True
+            return
         session.add(
-            Category(name=name, kind=CategoryKind.EXPENSE, icon=icon, color=color, sort_order=order, is_default=True)
+            Category(
+                name=name, kind=kind, icon=icon, color=color, sort_order=order, is_default=True, seed_key=key
+            )
         )
-        existing.add((name, CategoryKind.EXPENSE))
+        seen_keys.add(key)
         order += 1
-    for name, icon, color in DEFAULT_INCOME_CATEGORIES:
-        if (name, CategoryKind.INCOME) in existing:
-            continue
-        session.add(
-            Category(name=name, kind=CategoryKind.INCOME, icon=icon, color=color, sort_order=order, is_default=True)
-        )
-        existing.add((name, CategoryKind.INCOME))
-        order += 1
-    if order > 0:
+        dirty = True
+
+    for key, name, icon, color in DEFAULT_EXPENSE_CATEGORIES + EXTRA_EXPENSE_CATEGORIES:
+        adopt(key, name, icon, color, CategoryKind.EXPENSE)
+    for key, name, icon, color in DEFAULT_INCOME_CATEGORIES:
+        adopt(key, name, icon, color, CategoryKind.INCOME)
+    if dirty:
         await session.commit()
 
 

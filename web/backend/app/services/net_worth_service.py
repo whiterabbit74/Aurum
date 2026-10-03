@@ -36,8 +36,15 @@ from app.schemas.net_worth import (
 # Deposits are positive capital; card balances are liabilities, so their
 # derived negative balance must participate in net worth as well. Investment
 # accounts stay out of this set because the investment holdings are tracked by
-# Asset valuations, avoiding double counting.
-CAPITAL_ACCOUNT_TYPES = {AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH, AccountType.CREDIT_CARD}
+# Asset valuations, avoiding double counting. `other` is still an account
+# balance (not an Asset row), so leaving it out would drop that money.
+CAPITAL_ACCOUNT_TYPES = {
+    AccountType.CHECKING,
+    AccountType.SAVINGS,
+    AccountType.CASH,
+    AccountType.CREDIT_CARD,
+    AccountType.OTHER,
+}
 
 RANGE_DAYS = {"30d": 30, "90d": 90, "1y": 365, "3y": 365 * 3, "5y": 365 * 5}
 
@@ -98,7 +105,6 @@ async def _cash_cumulative_events(session: AsyncSession) -> list[tuple[date_, De
 
     opening_rows = await session.execute(select(Account.id, Account.type, Account.opening_balance, Account.opening_balance_date))
     opening_accounts = opening_rows.all()
-    opening = sum((balance or Decimal("0") for _, account_type, balance, _ in opening_accounts if account_type in CAPITAL_ACCOUNT_TYPES), Decimal("0"))
 
     txns_result = await session.execute(
         select(Transaction.date, Transaction.type, Transaction.amount, Transaction.account_id, Transaction.transfer_account_id, Transaction.notes)
@@ -116,12 +122,29 @@ async def _cash_cumulative_events(session: AsyncSession) -> list[tuple[date_, De
             if transfer_account_id in cash_account_ids:
                 delta_by_date[tx_date] -= transfer_delta(amount, notes)
 
+    # Each opening is its own delta on that account's date. An opening with
+    # no date has no known day, so it is folded into the running total before
+    # the first dated event (or onto today, when nothing else is dated). A
+    # single snapshot of every opening on the earliest date used to erase
+    # transactions that happened before that date.
+    dated_openings: dict[date_, Decimal] = defaultdict(Decimal)
+    undated_opening = Decimal("0")
+    for _, account_type, balance, opening_date in opening_accounts:
+        if account_type not in CAPITAL_ACCOUNT_TYPES or not balance:
+            continue
+        if opening_date is None:
+            undated_opening += balance
+        else:
+            dated_openings[opening_date] += balance
+    for day, amount in dated_openings.items():
+        delta_by_date[day] += amount
+
     events: list[tuple[date_, Decimal]] = []
-    running = opening
-    if opening:
-        first_date = min((row[3] for row in opening_accounts if row[3] is not None), default=None)
-        if first_date is not None:
-            events.append((first_date, running))
+    running = undated_opening
+    if not delta_by_date:
+        if undated_opening:
+            events.append((date_.today(), undated_opening))
+        return events
     for day in sorted(delta_by_date):
         running += delta_by_date[day]
         events.append((day, running))
@@ -142,19 +165,26 @@ async def _asset_events_and_class_totals(
     rows = valuations_result.all()
 
     current_by_asset: dict[int, Decimal] = {}
+    # Headline, breakdown, and risk are "as of today". A valuation dated in
+    # the future stays on the event list for later days but must not move
+    # today's totals.
+    as_of_today: dict[int, Decimal] = {}
+    today = date_.today()
     events: list[tuple[date_, Decimal]] = []
     for day, group in groupby(rows, key=lambda row: row[1]):
         for asset_id, _, value in group:
             current_by_asset[asset_id] = value
+            if day <= today:
+                as_of_today[asset_id] = value
         events.append((day, sum(current_by_asset.values(), Decimal("0"))))
 
     class_totals: dict[AssetClass, Decimal] = defaultdict(Decimal)
-    for asset_id, value in current_by_asset.items():
+    for asset_id, value in as_of_today.items():
         asset_class = asset_class_map.get(asset_id)
         if asset_class is not None:
             class_totals[asset_class] += value
 
-    return events, class_totals, current_by_asset
+    return events, class_totals, as_of_today
 
 
 async def _capital_role_summary(session: AsyncSession, current_by_asset: dict[int, Decimal]) -> list[CapitalRoleSummary]:
@@ -264,8 +294,9 @@ async def get_net_worth_summary(session: AsyncSession, range_key: str) -> NetWor
     change_amount = current - start_value
     change_percent = float(change_amount / start_value * 100) if start_value else None
 
-    # cash_events entries are already cumulative — the last one *is* today's total.
-    cash_today = cash_events[-1][1] if cash_events else Decimal("0")
+    # The chart series already stops at today. The last raw event can be a
+    # future transaction, so today's cash comes from the series, not from it.
+    cash_today = cash_series[-1].value if cash_series else Decimal("0")
     risk_levels = await _risk_level_summary(session, current_by_asset, cash_today)
 
     total = cash_today + sum(class_totals.values(), Decimal("0"))

@@ -3,6 +3,7 @@ get_budget_status(), which compares each limit against actual spend for a
 given month — the data behind the Budget page's progress bars and the
 budget_exceeded proactive alert (services/insights_service.py)."""
 import calendar
+from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 
@@ -73,10 +74,26 @@ async def get_budget_status(session: AsyncSession, year: int, month: int) -> Bud
     if not budgets:
         return BudgetStatusResponse(year=year, month=month, items=[])
 
+    # A child category's spend rolls into a parent budget, matching the
+    # dashboard and reports. A child that has its own budget keeps its spend
+    # there so the same expense is not counted twice.
+    budgeted_ids = {budget.category_id for budget in budgets}
+    child_rows = await session.execute(select(Category.id, Category.parent_id).where(Category.parent_id.is_not(None)))
+    children_of: dict[int, list[int]] = defaultdict(list)
+    for child_id, parent_id in child_rows.all():
+        children_of[parent_id].append(child_id)
+
+    rolled_ids: set[int] = set()
+    for budget in budgets:
+        rolled_ids.add(budget.category_id)
+        for child_id in children_of.get(budget.category_id, []):
+            if child_id not in budgeted_ids:
+                rolled_ids.add(child_id)
+
     spent_stmt = (
         select(Transaction.category_id, func.coalesce(func.sum(Transaction.amount), 0))
         .where(
-            Transaction.category_id.in_([b.category_id for b in budgets]),
+            Transaction.category_id.in_(rolled_ids),
             Transaction.type == TransactionType.EXPENSE,
             Transaction.date >= start,
             Transaction.date <= end,
@@ -88,6 +105,9 @@ async def get_budget_status(session: AsyncSession, year: int, month: int) -> Bud
     items = []
     for budget in budgets:
         spent = spent_by_category.get(budget.category_id, Decimal("0"))
+        for child_id in children_of.get(budget.category_id, []):
+            if child_id not in budgeted_ids:
+                spent += spent_by_category.get(child_id, Decimal("0"))
         percent = float(spent / budget.monthly_limit * 100) if budget.monthly_limit else 0.0
         items.append(
             BudgetStatus(

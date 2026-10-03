@@ -12,7 +12,7 @@ router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
 @router.get("/summary", response_model=DashboardSummary)
 async def read_dashboard_summary(
-    year: int = Query(default_factory=lambda: date.today().year, ge=2000, le=2100),
+    year: int = Query(default_factory=lambda: date.today().year, ge=1, le=9999),
     month: int = Query(default_factory=lambda: date.today().month, ge=1, le=12),
     session: AsyncSession = Depends(get_session),
 ) -> DashboardSummary:

@@ -9,12 +9,15 @@ run first, before any row is touched), and any failure during the swap rolls
 the database back to exactly where it was, so a bad file never leaves the
 app half-restored.
 """
+import logging
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+
+logger = logging.getLogger(__name__)
 
 from app.core.config import APP_VERSION
 from app.models.account import Account
@@ -230,4 +233,7 @@ async def restore_backup(session: AsyncSession, payload: BackupPayload) -> None:
         raise
     except Exception as exc:
         await session.rollback()
-        raise HTTPException(400, f"Restore failed, no changes were made: {exc}") from exc
+        # The client gets a stable message. The exception text can include
+        # SQL and stays in the server log.
+        logger.exception("Backup restore failed")
+        raise HTTPException(status_code=400, detail="Restore failed, no changes were made") from exc

@@ -216,8 +216,10 @@ def main() -> None:
                 categories[(kind, name)] = created["id"]  # type: ignore[index]
                 next_order += 1
             elif parent_id and existing.get("parent_id") != parent_id:
-                api(f"/categories/{existing['id']}", "PATCH", {"parent_id": parent_id})
-                existing["parent_id"] = parent_id
+                # Leave the existing category where it is. Reparenting a
+                # default that already has children is a 400, and that 400
+                # used to abort after earlier batches had already committed.
+                pass
     normalized = []
     for source, row in source_rows:
         normalized_row = normalize(row, source, accounts_by_source, categories)
@@ -229,7 +231,7 @@ def main() -> None:
     while True:
         response = api(f"/transactions?page={page}&page_size=200&sort=date_desc")
         for item in response["items"]:  # type: ignore[index]
-            notes = item.get("notes", "")
+            notes = item.get("notes") or ""
             existing.add(notes)
             if notes.startswith("[import:"):
                 existing_by_marker[notes.split(" · ", 1)[0]] = item
@@ -251,8 +253,19 @@ def main() -> None:
             continue
         # Reconcile only imported rows. This corrects categories after a
         # taxonomy change while leaving manually entered transactions alone.
-        desired = {"type": item["type"], "category_id": item["category_id"]}
-        if old.get("type", "").lower() != desired["type"] or old.get("category_id") != desired["category_id"]:
+        desired = {
+            "type": item["type"],
+            "category_id": item["category_id"],
+            "transfer_account_id": item["transfer_account_id"],
+            "notes": item["notes"],
+        }
+        # A type-only patch used to leave transfer_account_id on a non-transfer
+        # (or drop the destination off a transfer). The API now rejects that.
+        if (
+            old.get("type", "").lower() != desired["type"]
+            or old.get("category_id") != desired["category_id"]
+            or old.get("transfer_account_id") != desired["transfer_account_id"]
+        ):
             api(f"/transactions/{old['id']}", "PATCH", desired)
             repaired += 1
     for offset in range(0, len(pending), BATCH_SIZE):

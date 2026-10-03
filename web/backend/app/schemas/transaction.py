@@ -8,6 +8,7 @@ from app.models.enums import TransactionType
 from app.schemas.account import AccountRead
 from app.schemas.category import CategoryRead
 from app.schemas.tag import TagRead
+from app.services.transfer_flow import ensure_transfer_shape
 
 
 class TransactionBase(BaseModel):
@@ -28,23 +29,17 @@ class TransactionBase(BaseModel):
     def _capitalize_description(cls, value: str) -> str:
         return capitalize_first_letter(value)
 
-    @model_validator(mode="after")
-    def _validate_type_specific_fields(self) -> "TransactionBase":
-        # Imports may preserve a transfer whose other institution is outside
-        # the export; manual transfers still require a selected destination.
-        if self.type == TransactionType.TRANSFER and not self.transfer_account_id and "transfer_direction=" not in (self.notes or ""):
-            raise ValueError("transfer_account_id is required for manual transfer transactions")
-        if self.type == TransactionType.TRANSFER and self.transfer_account_id == self.account_id:
-            raise ValueError("transfer_account_id must differ from account_id")
-        if self.type != TransactionType.TRANSFER and self.transfer_account_id:
-            raise ValueError("transfer_account_id is only valid for transfer transactions")
-        if self.type == TransactionType.TRANSFER and self.category_id:
-            raise ValueError("category_id is not valid for transfer transactions")
-        return self
-
-
 class TransactionCreate(TransactionBase):
     tag_ids: list[int] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _validate_type_specific_fields(self) -> "TransactionCreate":
+        # Imports may preserve a transfer whose other institution is outside
+        # the export; manual transfers still require a selected destination.
+        # Kept off TransactionRead: a row that is already inconsistent must
+        # not turn GET /transactions into a 500 for the whole page.
+        ensure_transfer_shape(self.type, self.account_id, self.transfer_account_id, self.category_id, self.notes)
+        return self
 
 
 class TransactionUpdate(BaseModel):
