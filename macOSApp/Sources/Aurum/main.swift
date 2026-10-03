@@ -1359,6 +1359,9 @@ struct RemoteAPIClient {
 @MainActor final class FinanceStore: ObservableObject {
     @Published var transactions: [TransactionItem] { didSet { save() } }
     private static let storageKey = "aurum.transactions"
+    private static let accountNamesKey = "aurum.accountNames"
+    private static let accountTypesKey = "aurum.accountTypes"
+    private static let accountBalancesKey = "aurum.accountBalances"
     private static let seed: [TransactionItem] = []
     static var currentMonthKey: String { String(isoDate.string(from: Date()).prefix(7)) }
     @Published var accounts: [String]
@@ -1381,7 +1384,17 @@ struct RemoteAPIClient {
         } else {
             transactions = Self.seed
         }
-        accounts = ["Checking", "Savings", "Credit Card"]
+        if let names = UserDefaults.standard.stringArray(forKey: Self.accountNamesKey), !names.isEmpty {
+            accounts = names
+        } else {
+            accounts = ["Checking", "Savings", "Credit Card"]
+        }
+        if let types = UserDefaults.standard.dictionary(forKey: Self.accountTypesKey) {
+            accountTypes = types.compactMapValues { ($0 as? String) }
+        }
+        if let balances = UserDefaults.standard.dictionary(forKey: Self.accountBalancesKey) {
+            remoteAccountBalances = balances.compactMapValues { ($0 as? NSNumber)?.doubleValue }
+        }
     }
     var availableMonths: [String] {
         Set(transactions.map { String($0.date.prefix(7)) } + [Self.currentMonthKey]).sorted(by: >)
@@ -1488,6 +1501,9 @@ struct RemoteAPIClient {
             remoteAccountBalances = remoteAccounts.reduce(into: [:]) { $0[$1.name] = Double($1.balance ?? "") ?? 0 }
             accountTypes = remoteAccounts.reduce(into: [:]) { $0[$1.name] = $1.type }
             accounts = remoteAccounts.map(\.name)
+            UserDefaults.standard.set(accounts, forKey: Self.accountNamesKey)
+            UserDefaults.standard.set(accountTypes, forKey: Self.accountTypesKey)
+            UserDefaults.standard.set(remoteAccountBalances, forKey: Self.accountBalancesKey)
             let currencyCodes = Set(remoteAccounts.map(\.currency))
             if currencyCodes.count == 1, let code = currencyCodes.first, !code.isEmpty {
                 UserDefaults.standard.set(code, forKey: "aurum.displayCurrency")
