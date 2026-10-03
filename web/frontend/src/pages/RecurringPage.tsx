@@ -10,7 +10,7 @@ import type { RecurringTransaction } from "@/types";
 
 export function RecurringPage() {
   const { t } = useTranslation();
-  const { data: items, isLoading } = useRecurring();
+  const { data: items, isLoading, isError } = useRecurring();
   const deleteRecurring = useDeleteRecurring();
   const postRecurring = usePostRecurring();
 
@@ -50,6 +50,8 @@ export function RecurringPage() {
         <CardContent>
           {isLoading ? (
             <p className="py-10 text-center text-sm text-text-muted">{t("common.loading")}</p>
+          ) : isError ? (
+            <p className="py-10 text-center text-sm text-danger">{t("common.loadError")}</p>
           ) : (
             <RecurringList
               items={items ?? []}

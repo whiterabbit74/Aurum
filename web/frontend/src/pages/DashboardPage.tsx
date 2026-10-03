@@ -36,7 +36,7 @@ export function DashboardPage() {
   const { data: years } = useTransactionYears();
 
   const { data, isLoading, isError } = useDashboardSummary(year, month);
-  const { data: netWorth, isLoading: isNetWorthLoading } = useNetWorthSummary(netWorthRange);
+  const { data: netWorth, isLoading: isNetWorthLoading, isError: isNetWorthError } = useNetWorthSummary(netWorthRange);
   const rate = data ? savingsRate(Number(data.real_income), Number(data.net)) : null;
 
   return (
@@ -86,6 +86,7 @@ export function DashboardPage() {
       <NetWorthChart
         summary={netWorth}
         isLoading={isNetWorthLoading}
+        isError={isNetWorthError}
         range={netWorthRange}
         onRangeChange={setNetWorthRange}
       />

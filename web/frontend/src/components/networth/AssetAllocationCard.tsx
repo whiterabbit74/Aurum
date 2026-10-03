@@ -7,6 +7,7 @@ import type { NetWorthBreakdownItem } from "@/types";
 interface AssetAllocationCardProps {
   breakdown: NetWorthBreakdownItem[];
   isLoading: boolean;
+  isError?: boolean;
 }
 
 // Breakdown items come from the backend with a machine-readable `key`
@@ -16,7 +17,7 @@ function breakdownLabelKey(key: string): TranslationKey {
   return `netWorth.assetClass.${key}` as TranslationKey;
 }
 
-export function AssetAllocationCard({ breakdown, isLoading }: AssetAllocationCardProps) {
+export function AssetAllocationCard({ breakdown, isLoading, isError = false }: AssetAllocationCardProps) {
   const { t } = useTranslation();
   const total = breakdown.reduce((sum, item) => sum + Number(item.amount), 0);
 
@@ -24,12 +25,14 @@ export function AssetAllocationCard({ breakdown, isLoading }: AssetAllocationCar
     <Card>
       <CardHeader>
         <CardTitle>
-          {t("netWorth.assetsTitlePrefix")} · {formatCurrency(total)}
+          {t("netWorth.assetsTitlePrefix")}{isError ? "" : ` · ${formatCurrency(total)}`}
         </CardTitle>
       </CardHeader>
       <CardContent>
         {isLoading ? (
           <p className="py-10 text-center text-sm text-text-muted">{t("common.loading")}</p>
+        ) : isError ? (
+          <p className="py-10 text-center text-sm text-danger">{t("common.loadError")}</p>
         ) : (
           <>
             <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-2">

@@ -5,13 +5,14 @@ import { Button } from "@/components/ui/Button";
 import { AccountList } from "@/components/accounts/AccountList";
 import { AccountFormModal } from "@/components/accounts/AccountFormModal";
 import { useAccounts, useDeleteAccount, useUpdateAccount } from "@/hooks/useAccounts";
+import { ApiError } from "@/api/client";
 import { useTranslation } from "@/lib/i18n";
 import type { Account, AccountWithBalance } from "@/types";
 
 export function AccountsPage() {
   const { t } = useTranslation();
   const [showArchived, setShowArchived] = useState(false);
-  const { data: accounts, isLoading } = useAccounts(showArchived);
+  const { data: accounts, isLoading, isError } = useAccounts(showArchived);
   const updateAccount = useUpdateAccount();
   const deleteAccount = useDeleteAccount();
 
@@ -34,7 +35,9 @@ export function AccountsPage() {
 
   function handleDelete(account: AccountWithBalance) {
     if (window.confirm(t("account.confirmDelete", { name: account.name }))) {
-      deleteAccount.mutate(account.id);
+      deleteAccount.mutate(account.id, {
+        onError: (error) => window.alert(error instanceof ApiError ? error.message : t("common.loadError")),
+      });
     }
   }
 
@@ -60,6 +63,8 @@ export function AccountsPage() {
           </label>
           {isLoading ? (
             <p className="py-10 text-center text-sm text-text-muted">{t("common.loading")}</p>
+          ) : isError ? (
+            <p className="py-10 text-center text-sm text-danger">{t("common.loadError")}</p>
           ) : (
             <AccountList
               items={accounts ?? []}

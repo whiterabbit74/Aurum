@@ -19,8 +19,8 @@ import type { Asset, NetWorthRange } from "@/types";
 export function NetWorthPage() {
   const { t } = useTranslation();
   const [range, setRange] = useLocalStorageState<NetWorthRange>("aurum:net-worth-range", "5y");
-  const { data: summary, isLoading: isSummaryLoading } = useNetWorthSummary(range);
-  const { data: assets, isLoading: isAssetsLoading } = useAssets();
+  const { data: summary, isLoading: isSummaryLoading, isError: isSummaryError } = useNetWorthSummary(range);
+  const { data: assets, isLoading: isAssetsLoading, isError: isAssetsError } = useAssets();
   const deleteAsset = useDeleteAsset();
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -46,13 +46,13 @@ export function NetWorthPage() {
     <div className="space-y-5">
       <AlertBanner />
 
-      <NetWorthChart summary={summary} isLoading={isSummaryLoading} range={range} onRangeChange={setRange} />
+      <NetWorthChart summary={summary} isLoading={isSummaryLoading} isError={isSummaryError} range={range} onRangeChange={setRange} />
 
-      <AssetAllocationCard breakdown={summary?.breakdown ?? []} isLoading={isSummaryLoading} />
+      <AssetAllocationCard breakdown={summary?.breakdown ?? []} isLoading={isSummaryLoading} isError={isSummaryError} />
 
-      <CapitalRoleSummaryCard roles={summary?.capital_roles ?? []} isLoading={isSummaryLoading} />
+      <CapitalRoleSummaryCard roles={summary?.capital_roles ?? []} isLoading={isSummaryLoading} isError={isSummaryError} />
 
-      <RiskAllocationCard riskLevels={summary?.risk_levels ?? []} isLoading={isSummaryLoading} />
+      <RiskAllocationCard riskLevels={summary?.risk_levels ?? []} isLoading={isSummaryLoading} isError={isSummaryError} />
 
       <InvestmentHistoryCard assets={assets ?? []} />
 
@@ -67,6 +67,8 @@ export function NetWorthPage() {
         <CardContent>
           {isAssetsLoading ? (
             <p className="py-10 text-center text-sm text-text-muted">{t("common.loading")}</p>
+          ) : isAssetsError ? (
+            <p className="py-10 text-center text-sm text-danger">{t("common.loadError")}</p>
           ) : (
             <AssetsTable items={assets ?? []} onEdit={openEditModal} onDelete={handleDelete} />
           )}

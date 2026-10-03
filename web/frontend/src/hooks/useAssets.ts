@@ -6,6 +6,7 @@ function useInvalidateNetWorth() {
   const queryClient = useQueryClient();
   return () => {
     queryClient.invalidateQueries({ queryKey: ["assets"] });
+    queryClient.invalidateQueries({ queryKey: ["asset-valuations"] });
     queryClient.invalidateQueries({ queryKey: ["net-worth-summary"] });
   };
 }

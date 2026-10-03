@@ -47,7 +47,7 @@ function adviceMessage(item: AdviceItem, t: ReturnType<typeof useTranslation>["t
 
 export function AdvicePage() {
   const { t } = useTranslation();
-  const { data, isLoading } = useAdvice();
+  const { data, isLoading, isError } = useAdvice();
   const items = data?.items ?? [];
 
   return (
@@ -59,6 +59,8 @@ export function AdvicePage() {
         <CardContent>
           {isLoading ? (
             <p className="py-10 text-center text-sm text-text-muted">{t("common.loading")}</p>
+          ) : isError ? (
+            <p className="py-10 text-center text-sm text-danger">{t("common.loadError")}</p>
           ) : items.length === 0 ? (
             <p className="py-10 text-center text-sm text-text-muted">{t("advice.empty")}</p>
           ) : (

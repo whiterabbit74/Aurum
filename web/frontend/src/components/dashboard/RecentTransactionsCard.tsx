@@ -13,7 +13,7 @@ interface RecentTransactionsCardProps {
 
 export function RecentTransactionsCard({ year, month }: RecentTransactionsCardProps) {
   const { t } = useTranslation();
-  const { data, isLoading } = useTransactions({ year, month, page: 1, page_size: 6 });
+  const { data, isLoading, isError } = useTransactions({ year, month, page: 1, page_size: 6 });
 
   return (
     <Card>
@@ -29,6 +29,8 @@ export function RecentTransactionsCard({ year, month }: RecentTransactionsCardPr
       <CardContent>
         {isLoading ? (
           <p className="py-10 text-center text-sm text-text-muted">{t("common.loading")}</p>
+        ) : isError ? (
+          <p className="py-10 text-center text-sm text-danger">{t("common.loadError")}</p>
         ) : !data?.items.length ? (
           <p className="py-10 text-center text-sm text-text-muted">{t("dashboard.noTransactionsYet")}</p>
         ) : (

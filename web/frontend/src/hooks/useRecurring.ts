@@ -15,6 +15,7 @@ function useInvalidateRecurring() {
     if (alsoInvalidateTransactions) {
       // Posting creates a real Transaction — refresh everything derived from it.
       queryClient.invalidateQueries({ queryKey: ["transactions"] });
+    queryClient.invalidateQueries({ queryKey: ["accounts"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
       queryClient.invalidateQueries({ queryKey: ["net-worth-summary"] });
       queryClient.invalidateQueries({ queryKey: ["category-spending-report"] });

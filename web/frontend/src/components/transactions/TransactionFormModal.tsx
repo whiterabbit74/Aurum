@@ -6,6 +6,7 @@ import { TagInput } from "@/components/transactions/TagInput";
 import { useAccounts } from "@/hooks/useAccounts";
 import { useCategories } from "@/hooks/useCategories";
 import { useCreateTransaction, useUpdateTransaction } from "@/hooks/useTransactions";
+import { localIsoDate } from "@/lib/dateRange";
 import { useTranslation } from "@/lib/i18n";
 import { translateCategoryName } from "@/lib/categoryLabels";
 import type { Category, Tag, Transaction, TransactionInput, TransactionType } from "@/types";
@@ -17,7 +18,7 @@ interface TransactionFormModalProps {
 }
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return localIsoDate();
 }
 
 const EMPTY_FORM = {
@@ -59,7 +60,7 @@ export function TransactionFormModal({ open, onClose, transaction }: Transaction
       });
       setTags(transaction.tags);
     } else {
-      setForm({ ...EMPTY_FORM, account_id: accounts?.[0] ? String(accounts[0].id) : "" });
+      setForm({ ...EMPTY_FORM, date: todayIso(), account_id: accounts?.[0] ? String(accounts[0].id) : "" });
       setTags([]);
     }
     setError(null);

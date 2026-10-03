@@ -6,6 +6,7 @@ import type { CapitalRoleSummary } from "@/types";
 interface CapitalRoleSummaryCardProps {
   roles: CapitalRoleSummary[];
   isLoading: boolean;
+  isError?: boolean;
 }
 
 function assetsCountLabel(count: number, language: Language): string {
@@ -13,7 +14,7 @@ function assetsCountLabel(count: number, language: Language): string {
   return count === 1 ? "asset" : "assets";
 }
 
-export function CapitalRoleSummaryCard({ roles, isLoading }: CapitalRoleSummaryCardProps) {
+export function CapitalRoleSummaryCard({ roles, isLoading, isError = false }: CapitalRoleSummaryCardProps) {
   const { t, language } = useTranslation();
 
   return (
@@ -24,6 +25,8 @@ export function CapitalRoleSummaryCard({ roles, isLoading }: CapitalRoleSummaryC
       <CardContent>
         {isLoading ? (
           <p className="py-10 text-center text-sm text-text-muted">{t("common.loading")}</p>
+        ) : isError ? (
+          <p className="py-10 text-center text-sm text-danger">{t("common.loadError")}</p>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {roles.map((role) => {

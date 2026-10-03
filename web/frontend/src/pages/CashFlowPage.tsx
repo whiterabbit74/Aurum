@@ -25,7 +25,7 @@ export function CashFlowPage() {
   ];
 
   const { startDate, endDate } = computeRange(range, customRange);
-  const { data: cashFlow, isLoading } = useCashFlow(startDate, endDate);
+  const { data: cashFlow, isLoading, isError } = useCashFlow(startDate, endDate);
 
   return (
     <div className="space-y-5">
@@ -41,7 +41,11 @@ export function CashFlowPage() {
         )}
       </div>
 
-      <CashFlowChart cashFlow={cashFlow} isLoading={isLoading} />
+      {isError ? (
+        <p className="py-10 text-center text-sm text-danger">{t("common.loadError")}</p>
+      ) : (
+        <CashFlowChart cashFlow={cashFlow} isLoading={isLoading} />
+      )}
     </div>
   );
 }

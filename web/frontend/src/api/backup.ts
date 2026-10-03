@@ -1,14 +1,15 @@
-import { api } from "@/api/client";
+import { API_BASE, api } from "@/api/client";
+import { localIsoDate } from "@/lib/dateRange";
 import { t } from "@/lib/i18n";
 
 export async function exportBackup(): Promise<void> {
-  const response = await fetch("/api/backup/export");
+  const response = await fetch(`${API_BASE}/backup/export`);
   if (!response.ok) {
     throw new Error(await response.text());
   }
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
-  const date = new Date().toISOString().slice(0, 10);
+  const date = localIsoDate();
 
   const link = document.createElement("a");
   link.href = url;

@@ -6,7 +6,7 @@ import { useAppSettings, useUpdateAppSettings } from "@/hooks/useSettings";
 
 export function CurrencyCard() {
   const { t, language } = useTranslation();
-  const { data: settings, isLoading } = useAppSettings();
+  const { data: settings, isLoading, isError } = useAppSettings();
   const updateSettings = useUpdateAppSettings();
 
   return (
@@ -27,6 +27,7 @@ export function CurrencyCard() {
             </option>
           ))}
         </Select>
+        {isError && <p className="text-sm text-danger">{t("common.loadError")}</p>}
         <p className="text-xs text-text-muted">{t("settings.currencyHint")}</p>
       </CardContent>
     </Card>

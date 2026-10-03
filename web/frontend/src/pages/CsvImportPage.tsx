@@ -41,6 +41,7 @@ export function CsvImportPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [accountId, setAccountId] = useState("");
+  const [positiveIsExpense, setPositiveIsExpense] = useState(false);
   const [step, setStep] = useState<Step>("upload");
   const [fileName, setFileName] = useState("");
   const [headers, setHeaders] = useState<string[]>([]);
@@ -61,7 +62,8 @@ export function CsvImportPage() {
   }, [categories]);
 
   function resolveType(amount: number): "income" | "expense" {
-    return amount < 0 ? "expense" : "income";
+    const expense = positiveIsExpense ? amount > 0 : amount < 0;
+    return expense ? "expense" : "income";
   }
 
   const { valid, skipped } = useMemo(() => {
@@ -120,7 +122,7 @@ export function CsvImportPage() {
 
     return { valid: validRows, skipped: skippedRows };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, headers, dataRows, mapping, dateFormat, categoryLookup, accountId, t]);
+  }, [step, headers, dataRows, mapping, dateFormat, categoryLookup, accountId, positiveIsExpense, t]);
 
   function handleFileSelected(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -272,6 +274,15 @@ export function CsvImportPage() {
                   ))}
                 </Select>
                 <p className="mt-1 text-xs text-text-muted">{t("transactions.import.amountHint")}</p>
+                <label className="mt-2 flex items-start gap-2 text-xs text-text-secondary">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={positiveIsExpense}
+                    onChange={(event) => setPositiveIsExpense(event.target.checked)}
+                  />
+                  {t("transactions.import.positiveIsExpense")}
+                </label>
               </div>
               <div>
                 <Label htmlFor="map-description">{t("transactions.import.descriptionColumnLabel")}</Label>

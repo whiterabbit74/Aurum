@@ -45,7 +45,8 @@ export function AccountList({ items, onEdit, onToggleArchived, onDelete }: Accou
           {groupItems.map((account) => {
         const Icon = TYPE_ICONS[account.type];
         const balance = Number(account.balance);
-        const displayedBalance = account.type === "credit_card" ? Math.abs(balance) : balance;
+        const isCardDebt = account.type === "credit_card" && balance < 0;
+        const displayedBalance = isCardDebt ? Math.abs(balance) : balance;
 
         return (
           <li key={account.id} className={`flex items-center gap-3 py-3 ${account.is_archived ? "opacity-50" : ""}`}>
@@ -70,7 +71,7 @@ export function AccountList({ items, onEdit, onToggleArchived, onDelete }: Accou
               style={{ color: balance < 0 ? "var(--danger)" : "var(--text-primary)" }}
             >
               {formatCurrency(displayedBalance)}
-              {account.type === "credit_card" && <span className="ml-1 text-xs font-normal text-text-muted">{t("account.debt")}</span>}
+              {isCardDebt && <span className="ml-1 text-xs font-normal text-text-muted">{t("account.debt")}</span>}
             </span>
             <span className="flex shrink-0 gap-1">
               <button

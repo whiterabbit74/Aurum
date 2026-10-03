@@ -13,7 +13,8 @@ export function formatCurrency(amount: number | string, currency: string = getCu
   return new Intl.NumberFormat(getIntlLocale(), {
     style: "currency",
     currency,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(value);
 }
 

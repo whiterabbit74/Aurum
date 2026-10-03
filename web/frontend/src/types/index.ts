@@ -29,6 +29,7 @@ export interface AccountInput {
   type: AccountType;
   opening_balance?: string;
   opening_balance_date?: string | null;
+  currency?: string;
 }
 
 export interface Category {

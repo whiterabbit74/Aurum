@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FileUp, Plus, Search, X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -9,6 +9,7 @@ import { YearSelector } from "@/components/layout/YearSelector";
 import { TransactionsTable } from "@/components/transactions/TransactionsTable";
 import { TransactionFormModal } from "@/components/transactions/TransactionFormModal";
 import { useTransactions, useDeleteTransaction, useTransactionYears } from "@/hooks/useTransactions";
+import { useAccounts } from "@/hooks/useAccounts";
 import { useCategories } from "@/hooks/useCategories";
 import { useTags } from "@/hooks/useTags";
 import type { TransactionSort } from "@/api/transactions";
@@ -41,13 +42,13 @@ export function TransactionsPage() {
   // Deep-linked from the Dashboard's "All transactions" link, which carries
   // the month/year the user was already looking at (?year=&month=) so this
   // page doesn't reset back to the current month.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [year, setYear] = useState(() => parseYearParam(searchParams.get("year"), now.getFullYear()));
   const [month, setMonth] = useState(() => parseMonthParam(searchParams.get("month"), now.getMonth() + 1));
   const [type, setType] = useState<TransactionType | "">("");
   const [categoryId, setCategoryId] = useState<string>(() => searchParams.get("category_id") ?? "");
   const [categoryParentId, setCategoryParentId] = useState<string>("");
-  const [accountId] = useState<string>(() => searchParams.get("account_id") ?? "");
+  const accountId = searchParams.get("account_id") ?? "";
   const [tagId, setTagId] = useState<string>("");
   const [sort, setSort] = useState<TransactionSort>("date_desc");
   const [page, setPage] = useState(1);
@@ -59,6 +60,29 @@ export function TransactionsPage() {
   useEffect(() => {
     localStorage.setItem(PAGE_SIZE_KEY, String(pageSize));
   }, [pageSize]);
+
+  // Mount already read the query. Later navigations to the same route
+  // (sidebar "Transactions", a category deep link) must apply the new query
+  // because this page does not remount. A local month change does not touch
+  // the query, so it is left alone.
+  const previousSearch = useRef<string | null>(null);
+  useEffect(() => {
+    const current = searchParams.toString();
+    const previous = previousSearch.current;
+    previousSearch.current = current;
+    if (previous === null) return;
+    const previousParams = new URLSearchParams(previous);
+    const hadDeepLink = previousParams.has("year") || previousParams.has("month") || previousParams.has("category_id");
+    const hasDeepLink = searchParams.has("year") || searchParams.has("month") || searchParams.has("category_id");
+    if (!hadDeepLink && !hasDeepLink) return;
+    const today = new Date();
+    setYear(parseYearParam(searchParams.get("year"), today.getFullYear()));
+    setMonth(parseMonthParam(searchParams.get("month"), today.getMonth() + 1));
+    const nextCategory = searchParams.get("category_id") ?? "";
+    setCategoryId(nextCategory);
+    if (!nextCategory) setCategoryParentId("");
+    setPage(1);
+  }, [searchParams]);
 
   // Raw text follows every keystroke; the debounced value is what actually
   // drives the query, so we're not refetching on every character typed.
@@ -77,11 +101,13 @@ export function TransactionsPage() {
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
 
   const { data: categories } = useCategories();
+  const { data: filterAccounts } = useAccounts(true);
+  const filteredAccountName = filterAccounts?.find((account) => String(account.id) === accountId)?.name ?? accountId;
   const { data: tags } = useTags();
   const { data: years } = useTransactionYears();
   const categoryGroups = [
-    { kind: "expense" as const, label: "Расходы" },
-    { kind: "income" as const, label: "Доходы" },
+    { kind: "expense" as const, label: t("transactions.expense") },
+    { kind: "income" as const, label: t("transactions.income") },
   ].filter((group) => !type || group.kind === type).map((group) => ({
     ...group,
     categories: (categories ?? []).filter((category) => category.kind === group.kind && category.parent_id === null),
@@ -201,10 +227,25 @@ export function TransactionsPage() {
         )}
       </div>
       {isSearching && <p className="text-xs text-text-muted">{t("transactions.searchAcrossAllTime")}</p>}
+      {accountId && (
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-xs text-text-secondary"
+          onClick={() => {
+            const next = new URLSearchParams(searchParams);
+            next.delete("account_id");
+            setSearchParams(next);
+            setPage(1);
+          }}
+        >
+          {t("transactions.filteredAccount", { name: filteredAccountName })}
+          <span aria-hidden="true">×</span>
+        </button>
+      )}
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <Select
-          aria-label="Тип операции"
+          aria-label={t("transactions.type")}
           value={type}
           onChange={(event) => {
             setType(event.target.value as TransactionType | "");
@@ -220,7 +261,7 @@ export function TransactionsPage() {
           <option value="transfer">{t("transactions.transfer")}</option>
         </Select>
         <Select
-          aria-label="Основная категория"
+          aria-label={t("transactions.category")}
           value={categoryParentId}
           onChange={(event) => {
             setCategoryParentId(event.target.value);
@@ -248,9 +289,9 @@ export function TransactionsPage() {
               setPage(1);
             }}
             className="sm:w-56"
-            aria-label="Подкатегория"
+            aria-label={t("transactions.subcategory")}
           >
-            <option value="">Все подкатегории</option>
+            <option value="">{t("transactions.allSubcategories")}</option>
             {categories?.filter((category) => String(category.parent_id) === categoryParentId).map((category) => (
               <option key={category.id} value={category.id}>
                 {translateCategoryName(category.name)}

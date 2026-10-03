@@ -3,6 +3,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Select } from "@/components/ui/Input";
 import { useCreateAccount, useUpdateAccount } from "@/hooks/useAccounts";
+import { useAppSettings } from "@/hooks/useSettings";
 import { useTranslation, type TranslationKey } from "@/lib/i18n";
 import type { Account, AccountType } from "@/types";
 
@@ -18,6 +19,7 @@ const EMPTY_FORM = { name: "", type: "checking" as AccountType, opening_balance:
 
 export function AccountFormModal({ open, onClose, account }: AccountFormModalProps) {
   const { t } = useTranslation();
+  const { data: settings } = useAppSettings();
   const createAccount = useCreateAccount();
   const updateAccount = useUpdateAccount();
 
@@ -40,7 +42,11 @@ export function AccountFormModal({ open, onClose, account }: AccountFormModalPro
       if (account) {
         await updateAccount.mutateAsync({ id: account.id, input: { ...form, opening_balance_date: form.opening_balance_date || null } });
       } else {
-        await createAccount.mutateAsync({ ...form, opening_balance_date: form.opening_balance_date || null });
+        await createAccount.mutateAsync({
+          ...form,
+          currency: settings?.currency,
+          opening_balance_date: form.opening_balance_date || null,
+        });
       }
       onClose();
     } catch {
@@ -63,13 +69,13 @@ export function AccountFormModal({ open, onClose, account }: AccountFormModalPro
         </div>
 
         <div>
-          <Label htmlFor="account-opening-balance">Стартовый остаток</Label>
+          <Label htmlFor="account-opening-balance">{t("account.form.openingBalance")}</Label>
           <Input id="account-opening-balance" type="number" step="0.01" value={form.opening_balance} onChange={(event) => setForm((prev) => ({ ...prev, opening_balance: event.target.value }))} />
-          <p className="mt-1 text-xs text-text-muted">Для кредитной карты укажите долг со знаком минус.</p>
+          <p className="mt-1 text-xs text-text-muted">{t("account.form.openingHint")}</p>
         </div>
 
         <div>
-          <Label htmlFor="account-opening-date">Дата стартового остатка</Label>
+          <Label htmlFor="account-opening-date">{t("account.form.openingDate")}</Label>
           <Input id="account-opening-date" type="date" value={form.opening_balance_date} onChange={(event) => setForm((prev) => ({ ...prev, opening_balance_date: event.target.value }))} />
         </div>
 

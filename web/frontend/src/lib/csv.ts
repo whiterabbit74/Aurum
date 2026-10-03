@@ -92,15 +92,23 @@ export function parseDateWithFormat(raw: string, format: DateFormat): string | n
 export function parseAmount(raw: string): number | null {
   let value = raw.trim().replace(/[\s ]/g, "");
   if (!value) return null;
+  // Sign is stripped before the thousands check. "-1,234" is not a decimal.
+  const negative = value.startsWith("-");
+  if (negative) value = value.slice(1);
+  if (!value) return null;
 
   const hasComma = value.includes(",");
   const hasDot = value.includes(".");
   if (hasComma && hasDot) {
     value = value.lastIndexOf(",") > value.lastIndexOf(".") ? value.replace(/\./g, "").replace(",", ".") : value.replace(/,/g, "");
   } else if (hasComma) {
-    value = value.replace(",", ".");
+    // "1,234" and "1,234,567" are thousands. "1,23" stays a decimal.
+    value = /^\d{1,3}(,\d{3})+$/.test(value) ? value.replace(/,/g, "") : value.replace(",", ".");
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(value)) {
+    value = value.replace(/\./g, "");
   }
 
   const num = Number(value);
-  return Number.isFinite(num) ? num : null;
+  if (!Number.isFinite(num)) return null;
+  return negative ? -num : num;
 }

@@ -3,6 +3,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Select } from "@/components/ui/Input";
 import { useAddAssetValuation, useCreateAsset, useUpdateAsset } from "@/hooks/useAssets";
+import { localIsoDate } from "@/lib/dateRange";
 import { useTranslation, type TranslationKey } from "@/lib/i18n";
 import type { Asset, AssetClass, CapitalRole, RiskLevel } from "@/types";
 
@@ -17,7 +18,7 @@ const CAPITAL_ROLES: CapitalRole[] = ["income", "neutral", "drain"];
 const RISK_LEVELS: RiskLevel[] = ["low", "medium", "high"];
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return localIsoDate();
 }
 
 const EMPTY_FORM = {
@@ -54,7 +55,7 @@ export function AssetFormModal({ open, onClose, asset }: AssetFormModalProps) {
         risk_level: asset.risk_level,
       });
     } else {
-      setForm(EMPTY_FORM);
+      setForm({ ...EMPTY_FORM, as_of_date: todayIso() });
     }
     setError(null);
   }, [open, asset]);

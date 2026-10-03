@@ -11,7 +11,7 @@ import type { Goal } from "@/types";
 
 export function GoalsPage() {
   const { t } = useTranslation();
-  const { data: goals, isLoading } = useGoals();
+  const { data: goals, isLoading, isError } = useGoals();
   const deleteGoal = useDeleteGoal();
 
   const [formOpen, setFormOpen] = useState(false);
@@ -53,6 +53,8 @@ export function GoalsPage() {
         <CardContent>
           {isLoading ? (
             <p className="py-10 text-center text-sm text-text-muted">{t("common.loading")}</p>
+          ) : isError ? (
+            <p className="py-10 text-center text-sm text-danger">{t("common.loadError")}</p>
           ) : (
             <GoalList
               items={goals ?? []}

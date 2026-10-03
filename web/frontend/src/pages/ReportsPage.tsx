@@ -57,8 +57,8 @@ export function ReportsPage() {
   }, [categories, categoryId]);
 
   const { startDate, endDate } = computeRange(range, customRange);
-  const { data: ranking, isLoading: isRankingLoading } = useCategoryRanking("expense", startDate, endDate);
-  const { data: report, isLoading: isReportLoading } = useCategorySpendingReport(categoryId, startDate, endDate);
+  const { data: ranking, isLoading: isRankingLoading, isError: isRankingError } = useCategoryRanking("expense", startDate, endDate);
+  const { data: report, isLoading: isReportLoading, isError: isReportError } = useCategorySpendingReport(categoryId, startDate, endDate);
   const { data: transactions, isLoading: isTransactionsLoading } = useTransactions({
     category_id: categoryId ?? undefined,
     start_date: startDate,
@@ -151,6 +151,10 @@ export function ReportsPage() {
           )}
         </div>
       </div>
+
+      {(isRankingError || isReportError) && (
+        <p className="text-center text-sm text-danger">{t("common.loadError")}</p>
+      )}
 
       <CategorySpendingChart report={report} isLoading={isReportLoading} />
 

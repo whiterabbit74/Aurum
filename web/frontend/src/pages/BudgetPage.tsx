@@ -21,7 +21,7 @@ export function BudgetPage() {
   const { data: years } = useTransactionYears();
 
   const { data: budgets } = useBudgets();
-  const { data: status, isLoading } = useBudgetStatus(year, month);
+  const { data: status, isLoading, isError } = useBudgetStatus(year, month);
   const deleteBudget = useDeleteBudget();
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -72,6 +72,8 @@ export function BudgetPage() {
         <CardContent>
           {isLoading ? (
             <p className="py-10 text-center text-sm text-text-muted">{t("common.loading")}</p>
+          ) : isError ? (
+            <p className="py-10 text-center text-sm text-danger">{t("common.loadError")}</p>
           ) : (
             <BudgetList items={status?.items ?? []} onEdit={openEditModal} onDelete={handleDelete} />
           )}

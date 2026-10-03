@@ -29,6 +29,13 @@ export function TagInput({ value, onChange }: TagInputProps) {
   const suggestions = (allTags ?? [])
     .filter((tag) => !selectedIds.has(tag.id))
     .filter((tag) => (trimmedQuery ? tag.name.toLowerCase().includes(trimmedQuery.toLowerCase()) : true))
+    .sort((left, right) => {
+      const queryText = trimmedQuery.toLowerCase();
+      const leftStarts = queryText && left.name.toLowerCase().startsWith(queryText) ? 0 : 1;
+      const rightStarts = queryText && right.name.toLowerCase().startsWith(queryText) ? 0 : 1;
+      if (leftStarts !== rightStarts) return leftStarts - rightStarts;
+      return left.name.length - right.name.length;
+    })
     .slice(0, 8);
   const exactMatch = (allTags ?? []).find((tag) => tag.name.toLowerCase() === trimmedQuery.toLowerCase());
 
@@ -56,7 +63,8 @@ export function TagInput({ value, onChange }: TagInputProps) {
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Enter") {
       event.preventDefault();
-      if (suggestions[0]) addTag(suggestions[0]);
+      if (exactMatch && !selectedIds.has(exactMatch.id)) addTag(exactMatch);
+      else if (suggestions[0]) addTag(suggestions[0]);
       else void commitQuery();
     } else if (event.key === "Escape") {
       setOpen(false);

@@ -6,9 +6,10 @@ import type { RiskLevelSummary } from "@/types";
 interface RiskAllocationCardProps {
   riskLevels: RiskLevelSummary[];
   isLoading: boolean;
+  isError?: boolean;
 }
 
-export function RiskAllocationCard({ riskLevels, isLoading }: RiskAllocationCardProps) {
+export function RiskAllocationCard({ riskLevels, isLoading, isError = false }: RiskAllocationCardProps) {
   const { t } = useTranslation();
 
   return (
@@ -19,6 +20,8 @@ export function RiskAllocationCard({ riskLevels, isLoading }: RiskAllocationCard
       <CardContent>
         {isLoading ? (
           <p className="py-10 text-center text-sm text-text-muted">{t("common.loading")}</p>
+        ) : isError ? (
+          <p className="py-10 text-center text-sm text-danger">{t("common.loadError")}</p>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {riskLevels.map((tier) => (

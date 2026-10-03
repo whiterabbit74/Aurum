@@ -5,6 +5,7 @@ import { Input, Label, Select } from "@/components/ui/Input";
 import { useAccounts } from "@/hooks/useAccounts";
 import { useCategories } from "@/hooks/useCategories";
 import { useCreateRecurring, useUpdateRecurring } from "@/hooks/useRecurring";
+import { localIsoDate } from "@/lib/dateRange";
 import { useTranslation } from "@/lib/i18n";
 import { translateCategoryName } from "@/lib/categoryLabels";
 import type { RecurringFrequency, RecurringTransaction, TransactionType } from "@/types";
@@ -16,7 +17,7 @@ interface RecurringFormModalProps {
 }
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return localIsoDate();
 }
 
 const EMPTY_FORM = {
@@ -56,7 +57,7 @@ export function RecurringFormModal({ open, onClose, recurring }: RecurringFormMo
         anchor_date: recurring.anchor_date,
       });
     } else {
-      setForm({ ...EMPTY_FORM, account_id: accounts?.[0] ? String(accounts[0].id) : "" });
+      setForm({ ...EMPTY_FORM, anchor_date: todayIso(), account_id: accounts?.[0] ? String(accounts[0].id) : "" });
     }
     setError(null);
   }, [open, recurring, accounts]);

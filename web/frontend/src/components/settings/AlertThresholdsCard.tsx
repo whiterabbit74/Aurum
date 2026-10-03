@@ -18,7 +18,7 @@ function clamp(value: number, min: number, max: number): number {
 
 export function AlertThresholdsCard() {
   const { t } = useTranslation();
-  const { data: settings } = useAppSettings();
+  const { data: settings, isError } = useAppSettings();
   const updateSettings = useUpdateAppSettings();
 
   const [cashFlowMonths, setCashFlowMonths] = useState("");
@@ -82,6 +82,7 @@ export function AlertThresholdsCard() {
         <CardTitle>{t("settings.alertsTitle")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
+        {isError && <p className="text-sm text-danger">{t("common.loadError")}</p>}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <Label htmlFor="cash-flow-threshold">{t("settings.negativeCashFlowThresholdLabel")}</Label>
