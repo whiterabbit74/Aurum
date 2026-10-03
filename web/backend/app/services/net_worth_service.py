@@ -118,9 +118,10 @@ async def _cash_cumulative_events(session: AsyncSession) -> list[tuple[date_, De
             delta_by_date[tx_date] -= amount
         elif tx_type == TransactionType.TRANSFER:
             if account_id in cash_account_ids:
-                delta_by_date[tx_date] += transfer_delta(amount, notes)
+                delta = transfer_delta(amount, notes, transfer_account_id)
+                delta_by_date[tx_date] += delta
             if transfer_account_id in cash_account_ids:
-                delta_by_date[tx_date] -= transfer_delta(amount, notes)
+                delta_by_date[tx_date] -= transfer_delta(amount, notes, transfer_account_id)
 
     # Each opening is its own delta on that account's date. An opening with
     # no date has no known day, so it is folded into the running total before
@@ -145,6 +146,10 @@ async def _cash_cumulative_events(session: AsyncSession) -> list[tuple[date_, De
         if undated_opening:
             events.append((date_.today(), undated_opening))
         return events
+    # The chart stops at today. If every cash delta is still in the future,
+    # that loop never lands on today and the undated opening would read as 0.
+    if undated_opening and min(delta_by_date) > date_.today():
+        events.append((date_.today(), undated_opening))
     for day in sorted(delta_by_date):
         running += delta_by_date[day]
         events.append((day, running))
@@ -292,7 +297,9 @@ async def get_net_worth_summary(session: AsyncSession, range_key: str) -> NetWor
     current = series[-1].value if series else Decimal("0")
     start_value = series[0].value if series else Decimal("0")
     change_amount = current - start_value
-    change_percent = float(change_amount / start_value * 100) if start_value else None
+    # A negative starting balance (a card) would flip the percent sign against
+    # change_amount. The magnitude is still |start|, the sign follows the amount.
+    change_percent = float(change_amount / abs(start_value) * 100) if start_value else None
 
     # The chart series already stops at today. The last raw event can be a
     # future transaction, so today's cash comes from the series, not from it.

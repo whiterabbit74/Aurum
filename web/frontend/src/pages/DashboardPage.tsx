@@ -59,25 +59,25 @@ export function DashboardPage() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard
           label={t("dashboard.statRealIncomeLabel")}
-          value={isLoading ? "…" : formatCurrency(data?.real_income ?? 0)}
+          value={isLoading ? "…" : isError ? "—" : formatCurrency(data?.real_income ?? 0)}
           caption={t("dashboard.statRealIncomeCaption")}
           tone="success"
         />
         <StatCard
           label={t("dashboard.statSpentLabel")}
-          value={isLoading ? "…" : formatCurrency(data?.spent ?? 0)}
+          value={isLoading ? "…" : isError ? "—" : formatCurrency(data?.spent ?? 0)}
           caption={t("dashboard.statSpentCaption")}
           tone="danger"
         />
         <StatCard
           label={t("dashboard.statNetLabel")}
-          value={isLoading ? "…" : formatSignedCurrency(data?.net ?? 0)}
+          value={isLoading ? "…" : isError ? "—" : formatSignedCurrency(data?.net ?? 0)}
           caption={t("dashboard.statNetCaption")}
           tone={Number(data?.net ?? 0) >= 0 ? "success" : "danger"}
         />
         <StatCard
           label={t("dashboard.statSavingsRateLabel")}
-          value={isLoading ? "…" : rate === null ? "—" : formatPercent(rate)}
+          value={isLoading ? "…" : isError || rate === null ? "—" : formatPercent(rate)}
           caption={t("dashboard.statSavingsRateCaption")}
           tone={rate === null ? "default" : rate >= 0 ? "success" : "danger"}
         />
@@ -92,7 +92,7 @@ export function DashboardPage() {
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <SpendingByCategoryCard items={data?.spending_by_category ?? []} year={year} month={month} />
+        <SpendingByCategoryCard items={data?.spending_by_category ?? []} year={year} month={month} isError={isError} />
         <RecentTransactionsCard year={year} month={month} />
       </div>
     </div>

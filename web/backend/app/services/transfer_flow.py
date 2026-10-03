@@ -11,8 +11,15 @@ from app.models.enums import TransactionType
 _TRANSFER_DIRECTION_IN = re.compile(r"(?:^|[^\w])transfer_direction=in(?:$|[^\w])")
 
 
-def transfer_delta(amount: Decimal, notes: str | None) -> Decimal:
-    """Return the signed account movement; legacy transfers default outgoing."""
+def transfer_delta(amount: Decimal, notes: str | None, transfer_account_id: int | None = None) -> Decimal:
+    """Return the signed account movement; legacy transfers default outgoing.
+
+    The import marker only applies to a one-sided row. A real second account
+    already carries the opposite leg, so a note that happens to contain the
+    token must not flip both sides.
+    """
+    if transfer_account_id is not None:
+        return -amount
     return amount if notes and _TRANSFER_DIRECTION_IN.search(notes) else -amount
 
 

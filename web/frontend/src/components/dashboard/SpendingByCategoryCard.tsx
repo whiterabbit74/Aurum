@@ -11,6 +11,7 @@ interface SpendingByCategoryCardProps {
   items: CategoryBreakdownItem[];
   year: number;
   month: number;
+  isError?: boolean;
 }
 
 function DonutTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload: CategoryBreakdownItem }> }) {
@@ -26,7 +27,7 @@ function DonutTooltip({ active, payload }: { active?: boolean; payload?: Array<{
   );
 }
 
-export function SpendingByCategoryCard({ items, year, month }: SpendingByCategoryCardProps) {
+export function SpendingByCategoryCard({ items, year, month, isError = false }: SpendingByCategoryCardProps) {
   const { t } = useTranslation();
   const hasData = items.length > 0;
   // Recharts needs a numeric dataKey — API amounts arrive as strings (Decimal
@@ -39,7 +40,9 @@ export function SpendingByCategoryCard({ items, year, month }: SpendingByCategor
         <CardTitle>{t("dashboard.spendingByCategoryTitle")}</CardTitle>
       </CardHeader>
       <CardContent>
-        {!hasData ? (
+        {isError ? (
+          <p className="py-10 text-center text-sm text-danger">{t("common.loadError")}</p>
+        ) : !hasData ? (
           <p className="py-10 text-center text-sm text-text-muted">{t("dashboard.noExpensesThisMonth")}</p>
         ) : (
           <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">

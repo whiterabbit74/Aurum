@@ -137,6 +137,10 @@ export function TransactionsPage() {
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
 
+  useEffect(() => {
+    if (data && page > totalPages) setPage(totalPages);
+  }, [data, page, totalPages]);
+
   function openCreateModal() {
     setEditingTransaction(null);
     setModalOpen(true);
@@ -175,6 +179,10 @@ export function TransactionsPage() {
               onChange={(value) => {
                 setMonth(value);
                 setPage(1);
+                const next = new URLSearchParams(searchParams);
+                next.set("year", String(year));
+                next.set("month", String(value));
+                setSearchParams(next, { replace: true });
               }}
             />
           </div>
@@ -185,6 +193,10 @@ export function TransactionsPage() {
               onChange={(value) => {
                 setYear(value);
                 setPage(1);
+                const next = new URLSearchParams(searchParams);
+                next.set("year", String(value));
+                next.set("month", String(month));
+                setSearchParams(next, { replace: true });
               }}
             />
           </div>
@@ -252,6 +264,9 @@ export function TransactionsPage() {
             setCategoryParentId("");
             setCategoryId("");
             setPage(1);
+            const next = new URLSearchParams(searchParams);
+            next.delete("category_id");
+            setSearchParams(next, { replace: true });
           }}
           className="sm:w-48"
         >
@@ -267,6 +282,10 @@ export function TransactionsPage() {
             setCategoryParentId(event.target.value);
             setCategoryId(event.target.value);
             setPage(1);
+            const next = new URLSearchParams(searchParams);
+            if (event.target.value) next.set("category_id", event.target.value);
+            else next.delete("category_id");
+            setSearchParams(next, { replace: true });
           }}
           className="sm:w-56"
         >
@@ -285,8 +304,13 @@ export function TransactionsPage() {
           <Select
             value={categoryId !== categoryParentId ? categoryId : ""}
             onChange={(event) => {
-              setCategoryId(event.target.value || categoryParentId);
+              const nextCategory = event.target.value || categoryParentId;
+              setCategoryId(nextCategory);
               setPage(1);
+              const next = new URLSearchParams(searchParams);
+              if (nextCategory) next.set("category_id", nextCategory);
+              else next.delete("category_id");
+              setSearchParams(next, { replace: true });
             }}
             className="sm:w-56"
             aria-label={t("transactions.subcategory")}
@@ -349,8 +373,9 @@ export function TransactionsPage() {
           {data && <span className="text-xs text-text-muted">{t("common.totalCount", { count: data.total })}</span>}
         </CardHeader>
         <CardContent>
-          {isError && <p className="py-6 text-center text-sm text-danger">{t("transactions.failedToLoad")}</p>}
-          {isLoading ? (
+          {isError ? (
+            <p className="py-6 text-center text-sm text-danger">{t("transactions.failedToLoad")}</p>
+          ) : isLoading ? (
             <p className="py-12 text-center text-sm text-text-muted">{t("common.loading")}</p>
           ) : (
             <TransactionsTable

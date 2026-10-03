@@ -106,16 +106,18 @@ export function CsvImportPage() {
 
       const type = resolveType(amount);
       const categoryId = rawCategory ? categoryLookup[type].get(rawCategory.toLowerCase()) ?? null : null;
+      const amountText = Math.abs(amount).toFixed(2);
+      const marker = `[import:csv:${accountId}:${isoDate}:${amountText}:${description.replaceAll(" · ", " ")}]`;
 
       validRows.push({
         account_id: Number(accountId),
         category_id: categoryId,
         transfer_account_id: null,
         type,
-        amount: Math.abs(amount).toFixed(2),
+        amount: amountText,
         description,
         merchant: rawMerchant || null,
-        notes: rawNotes || null,
+        notes: rawNotes ? `${marker} · ${rawNotes}` : marker,
         date: isoDate,
       });
     });

@@ -53,16 +53,30 @@ def rows(path: Path) -> list[dict]:
 
 def dedupe_linked_transfers(source_rows: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
     """Keep one source row for bank exports that contain both sides of a transfer."""
-    pairs: dict[tuple[str, str], list[tuple[str, dict]]] = {}
+    pairs: dict[tuple, list[tuple[str, dict]]] = {}
     standalone: list[tuple[str, dict]] = []
     for source, row in source_rows:
         transaction_id = row.get("transaction_id") or row.get("id")
         linked_id = row.get("transfer_transaction_id")
-        if not transaction_id or not linked_id:
-            standalone.append((source, row))
+        if transaction_id and linked_id:
+            key = tuple(sorted((str(transaction_id), str(linked_id))))
+            pairs.setdefault(key, []).append((source, row))
             continue
-        key = tuple(sorted((str(transaction_id), str(linked_id))))
-        pairs.setdefault(key, []).append((source, row))
+        # Both legs of one transfer, without a shared id, still move each
+        # account twice if both are imported as full transfers.
+        primary = str(row.get("corrected_primary") or row.get("personal_finance_category_primary") or "").lower()
+        detailed = str(row.get("corrected_detailed") or row.get("personal_finance_category_detailed") or "").lower()
+        other = row.get("transfer_to_account_id")
+        amount = row.get("normalized_amount", row.get("amount"))
+        if other and amount is not None and (primary == "transfers" or "credit_card_payment" in detailed):
+            leg_key = (
+                str(row.get("date") or ""),
+                f"{abs(float(amount)):.2f}",
+                tuple(sorted((str(row.get("account_id") or ""), str(other)))),
+            )
+            pairs.setdefault(leg_key, []).append((source, row))
+            continue
+        standalone.append((source, row))
 
     selected = standalone[:]
     for candidates in pairs.values():
@@ -151,7 +165,11 @@ def normalize(row: dict, source: str, accounts: dict[str, int], categories: dict
     category = category_name(row, income)
     category_id = None if tx_type == "transfer" or category is None else categories[(tx_type, category)]
     external_id = row.get("transaction_id") or row.get("id")
-    marker = f"[import:{external_id}]" if external_id else f"[import:{source}:{row.get('date')}:{name}]"
+    marker = (
+        f"[import:{external_id}]"
+        if external_id
+        else f"[import:{source}:{row.get('date')}:{amount:.2f}:{name[:80]}]"
+    )
     transfer_marker = f"transfer_direction={'in' if raw_value >= 0 else 'out'} · " if is_transfer else ""
     return {
         "account_id": account_id,

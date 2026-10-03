@@ -90,7 +90,11 @@ export function TransactionFormModal({ open, onClose, transaction }: Transaction
       setError(t("transactions.form.errorSelectAccount"));
       return;
     }
-    if (form.type === "transfer" && !form.transfer_account_id) {
+    const oneSidedImport =
+      transaction?.type === "transfer" &&
+      transaction.transfer_account_id == null &&
+      (transaction.notes ?? "").includes("transfer_direction=");
+    if (form.type === "transfer" && !oneSidedImport && !form.transfer_account_id) {
       setError(t("transactions.form.errorSelectDestination"));
       return;
     }
@@ -103,7 +107,15 @@ export function TransactionFormModal({ open, onClose, transaction }: Transaction
       type: form.type,
       account_id: Number(form.account_id),
       category_id: form.type === "transfer" ? null : form.category_id ? Number(form.category_id) : null,
-      transfer_account_id: form.type === "transfer" ? Number(form.transfer_account_id) : null,
+      transfer_account_id:
+        form.type === "transfer" &&
+        !(
+          transaction?.type === "transfer" &&
+          transaction.transfer_account_id == null &&
+          (transaction.notes ?? "").includes("transfer_direction=")
+        )
+          ? Number(form.transfer_account_id)
+          : null,
       amount: form.amount,
       description: form.description,
       merchant: form.merchant || null,
@@ -201,7 +213,12 @@ export function TransactionFormModal({ open, onClose, transaction }: Transaction
           </Select>
         </div>
 
-        {form.type === "transfer" ? (
+        {form.type === "transfer" &&
+        !(
+          transaction?.type === "transfer" &&
+          transaction.transfer_account_id == null &&
+          (transaction.notes ?? "").includes("transfer_direction=")
+        ) ? (
           <div>
             <Label htmlFor="transfer_account">{t("transactions.form.transferAccountLabel")}</Label>
             <Select

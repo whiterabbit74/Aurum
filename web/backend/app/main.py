@@ -42,7 +42,10 @@ app = FastAPI(title="Aurum API", version=APP_VERSION, lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
-    allow_credentials=True,
+    # The SPA calls the API same-origin and does not send credentials mode.
+    # allow_credentials with "*" makes browsers expose basic-auth GET responses
+    # to any other website.
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )

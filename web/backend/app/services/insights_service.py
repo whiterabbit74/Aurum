@@ -133,7 +133,7 @@ async def _idle_cash_account_count(session: AsyncSession, threshold_amount: Deci
         elif tx_type == TransactionType.EXPENSE:
             balances[account_id] -= amount
         elif tx_type == TransactionType.TRANSFER:
-            delta = transfer_delta(amount, notes)
+            delta = transfer_delta(amount, notes, transfer_account_id)
             balances[account_id] += delta
             if transfer_account_id is not None:
                 balances[transfer_account_id] -= delta

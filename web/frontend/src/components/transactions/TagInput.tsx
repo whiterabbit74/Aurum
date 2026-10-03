@@ -63,8 +63,8 @@ export function TagInput({ value, onChange }: TagInputProps) {
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Enter") {
       event.preventDefault();
+      if (!trimmedQuery) return;
       if (exactMatch && !selectedIds.has(exactMatch.id)) addTag(exactMatch);
-      else if (suggestions[0]) addTag(suggestions[0]);
       else void commitQuery();
     } else if (event.key === "Escape") {
       setOpen(false);

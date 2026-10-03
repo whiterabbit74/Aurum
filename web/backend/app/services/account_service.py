@@ -9,7 +9,7 @@ from datetime import date
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import delete as sql_delete, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
@@ -41,9 +41,10 @@ async def _account_balances(session: AsyncSession) -> dict[int, Decimal]:
         elif tx_type == TransactionType.EXPENSE:
             balances[account_id] -= amount
         elif tx_type == TransactionType.TRANSFER:
-            balances[account_id] += transfer_delta(amount, row_notes)
+            delta = transfer_delta(amount, row_notes, transfer_account_id)
+            balances[account_id] += delta
             if transfer_account_id is not None:
-                balances[transfer_account_id] -= transfer_delta(amount, row_notes)
+                balances[transfer_account_id] -= delta
     return balances
 
 
@@ -101,26 +102,26 @@ async def delete_account(session: AsyncSession, account_id: int) -> None:
     # Deleting the source cascades the transfer away (the other account loses
     # the incoming half). Deleting the destination nulls transfer_account_id
     # and leaves a transfer row the ledger cannot display. Archive instead.
-    linked_transfer = await session.execute(
-        select(Transaction.id)
-        .where(
+    # One statement, so a transfer committed after the check cannot sneak
+    # through and leave a one-sided row behind.
+    transfer_exists = exists(
+        select(Transaction.id).where(
             Transaction.type == TransactionType.TRANSFER,
             or_(Transaction.account_id == account_id, Transaction.transfer_account_id == account_id),
         )
-        .limit(1)
     )
-    linked_recurring = await session.execute(
-        select(RecurringTransaction.id)
-        .where(
+    recurring_exists = exists(
+        select(RecurringTransaction.id).where(
             RecurringTransaction.type == TransactionType.TRANSFER,
             or_(RecurringTransaction.account_id == account_id, RecurringTransaction.transfer_account_id == account_id),
         )
-        .limit(1)
     )
-    if linked_transfer.first() is not None or linked_recurring.first() is not None:
+    result = await session.execute(
+        sql_delete(Account).where(Account.id == account_id, ~transfer_exists, ~recurring_exists)
+    )
+    if result.rowcount == 0:
         raise HTTPException(
             status_code=409,
             detail="This account is part of a transfer. Delete those transfers first, or archive the account.",
         )
-    await session.delete(account)
     await session.commit()
