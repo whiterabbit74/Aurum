@@ -4,7 +4,7 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 PACKAGE_PATH="${PACKAGE_PATH:-$SCRIPT_DIR/macOSApp}"
 APP_NAME="${APP_NAME:-Aurum}"
-BUNDLE_ID="${BUNDLE_ID:-com.rdsinteractive.aurum}"
+BUNDLE_ID="${BUNDLE_ID:-com.rabbitmade.aurum}"
 TEAM_ID="${TEAM_ID:-6QSB7UUV7B}"
 SIGN_IDENTITY="${SIGN_IDENTITY:-Apple Development: DMITRII RYBALKA (8U6N4X7SJ6)}"
 CONFIGURATION="${CONFIGURATION:-release}"

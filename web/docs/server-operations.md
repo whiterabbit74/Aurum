@@ -67,8 +67,10 @@ curl -u 'aurum:<пароль Basic Auth>' https://mktorder.com/moneysjdnfksdjn/a
 Собранное `Aurum.app` использует `https://mktorder.com/moneysjdnfksdjn/api` и логин `aurum` по умолчанию. Пароль не находится в исходниках: его нужно один раз сохранить в Keychain текущего Mac:
 
 ```bash
-security add-generic-password -a aurum -s com.rdsinteractive.aurum.remote-api -w '<пароль Basic Auth>' -U
+security add-generic-password -a aurum -s com.rabbitmade.aurum.remote-api -w '<пароль Basic Auth>' -U
 ```
+
+Уже сохранённый пароль в `com.rdsinteractive.aurum.remote-api` приложение по-прежнему читает.
 
 После запуска приложение загружает счета и все страницы транзакций из PostgreSQL. Новая ручная транзакция отправляется в FastAPI, а список сортируется по дате от новых к старым с дополнительным стабильным tie-breaker по идентификатору.
 

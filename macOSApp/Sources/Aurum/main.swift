@@ -25,7 +25,8 @@ struct AurumApp: App {
             precondition(normalized.count == 1 && normalized[0].type == .income && normalized[0].description == "Market")
             let nested: [String: Any] = ["accounts": [["name": "Chase", "transactions": [["date": "2026-01-02", "amount": 25, "direction": "debit"]]]]]
             precondition(JSONImporter.records(from: nested).count == 1)
-            precondition(JSONImporter.normalize(["date": "2026-01-03", "amount": 500, "type": "credit_card_payment"]) == nil)
+            precondition(JSONImporter.normalize(["date": "2026-01-03", "amount": 500, "type": "credit_card_payment"])?.type == .transfer)
+            precondition(JSONImporter.normalize(["date": "2026-01-05", "normalized_amount": 40, "name": "Pay"])?.type == .income)
             let full: [String: Any] = ["id": "bank-1", "date": "2026-01-04", "posted_at": "2026-01-04T18:30:00Z", "amount": 27.41, "currency": "USD", "direction": "debit", "merchant": "ARCO", "description": "ARCO 15531 SAN PABLO", "institution": "Citi", "last4": "6832", "category": ["primary": "transportation", "detailed": "transportation_fuel"], "pending": false, "location": ["city": "Richmond", "state": "CA"]]
             let fullItem = JSONImporter.normalize(full)!
             let stored = try! JSONEncoder().encode(fullItem)
@@ -263,9 +264,9 @@ struct DashboardView: View {
                 }
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
-                    MetricCard(title: "Real income", value: store.income(forMonth: selectedMonth).formatted(.currency(code: "USD")), delta: "paychecks, refunds", tint: .green)
-                    MetricCard(title: "Spent", value: store.expenses(forMonth: selectedMonth).formatted(.currency(code: "USD")), delta: "excludes transfers", tint: .red)
-                    MetricCard(title: "Net", value: store.net(forMonth: selectedMonth).formatted(.currency(code: "USD")), delta: "income minus spending", tint: store.net(forMonth: selectedMonth) >= 0 ? .green : .red)
+                    MetricCard(title: "Real income", value: store.income(forMonth: selectedMonth).formatted(.currency(code: UserDefaults.standard.string(forKey: "aurum.displayCurrency") ?? "USD")), delta: "paychecks, refunds", tint: .green)
+                    MetricCard(title: "Spent", value: store.expenses(forMonth: selectedMonth).formatted(.currency(code: UserDefaults.standard.string(forKey: "aurum.displayCurrency") ?? "USD")), delta: "excludes transfers", tint: .red)
+                    MetricCard(title: "Net", value: store.net(forMonth: selectedMonth).formatted(.currency(code: UserDefaults.standard.string(forKey: "aurum.displayCurrency") ?? "USD")), delta: "income minus spending", tint: store.net(forMonth: selectedMonth) >= 0 ? .green : .red)
                     MetricCard(title: "Savings rate", value: store.savingsRate(forMonth: selectedMonth).formatted(.percent.precision(.fractionLength(1))), delta: "share left after spending", tint: .orange)
                 }
 
@@ -275,7 +276,7 @@ struct DashboardView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("Capital").font(.headline)
-                                    Text(store.capitalValue.formatted(.currency(code: "USD")))
+                                    Text(store.capitalValue.formatted(.currency(code: UserDefaults.standard.string(forKey: "aurum.displayCurrency") ?? "USD")))
                                         .font(.title2.weight(.semibold))
                                         .contentTransition(.numericText())
                                 }
@@ -303,7 +304,7 @@ struct DashboardView: View {
                             Text("Spending by category").font(.headline)
                             let categoryTotals = store.categoryTotals(forMonth: selectedMonth)
                             ForEach(Array(categoryTotals.prefix(4).enumerated()), id: \.offset) { index, row in
-                                CategoryRow(name: row.name, value: row.amount.formatted(.currency(code: "USD")), share: store.categoryShare(row.amount, total: store.expenses(forMonth: selectedMonth)), color: [.blue, .orange, .green, .purple][index]) { onCategorySelected(row.name, selectedMonth) }
+                                CategoryRow(name: row.name, value: row.amount.formatted(.currency(code: UserDefaults.standard.string(forKey: "aurum.displayCurrency") ?? "USD")), share: store.categoryShare(row.amount, total: store.expenses(forMonth: selectedMonth)), color: [.blue, .orange, .green, .purple][index]) { onCategorySelected(row.name, selectedMonth) }
                             }
                             if categoryTotals.isEmpty { Text("No expense data loaded yet.").foregroundStyle(.secondary) }
                             Spacer(minLength: 0)
@@ -785,7 +786,7 @@ struct WorkspaceView: View {
                             Text(group.title).font(.headline).padding(.bottom, 4)
                             ForEach(group.accounts, id: \.self) { account in
                                 Button { onAccountSelected(account) } label: {
-                                    PageRow(label: account, value: money(store.balance(for: account)), detail: "USD account", progress: nil, color: group.type == "credit_card" ? .red : .blue)
+                                    PageRow(label: account, value: money(store.balance(for: account)), detail: UserDefaults.standard.string(forKey: "aurum.displayCurrency") ?? "USD", progress: nil, color: group.type == "credit_card" ? .red : .blue)
                                 }.buttonStyle(.plain)
                             }
                         }
@@ -828,7 +829,7 @@ struct WorkspaceView: View {
         }
     }
 
-    private func money(_ value: Double) -> String { value.formatted(.currency(code: "USD")) }
+    private func money(_ value: Double) -> String { value.formatted(.currency(code: UserDefaults.standard.string(forKey: "aurum.displayCurrency") ?? "USD")) }
 }
 
 struct NetWorthWorkspaceView: View {
@@ -843,7 +844,7 @@ struct NetWorthWorkspaceView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Capital").font(.headline)
-                            Text(store.capitalValue.formatted(.currency(code: "USD"))).font(.title2.weight(.semibold))
+                            Text(store.capitalValue.formatted(.currency(code: UserDefaults.standard.string(forKey: "aurum.displayCurrency") ?? "USD"))).font(.title2.weight(.semibold))
                         }
                         Spacer()
                         Picker("Capital period", selection: $range) {
@@ -886,7 +887,7 @@ struct NetWorthWorkspaceView: View {
         .task(id: range) { await store.refreshCapital(range: range) }
     }
 
-    private func money(_ value: Double) -> String { value.formatted(.currency(code: "USD")) }
+    private func money(_ value: Double) -> String { value.formatted(.currency(code: UserDefaults.standard.string(forKey: "aurum.displayCurrency") ?? "USD")) }
 }
 
 struct PageHeader: View { let title: String; let subtitle: String; var body: some View { VStack(alignment: .leading, spacing: 5) { Text(title).font(.system(size: 28, weight: .semibold, design: .rounded)); Text(subtitle).foregroundStyle(.secondary) } } }
@@ -984,7 +985,7 @@ struct GoalsView: View {
         .background(Color.surface1, in: RoundedRectangle(cornerRadius: 14))
         .sheet(isPresented: $showingAdd) { AddGoalView(store: store) }
     }
-    private func money(_ value: Double) -> String { value.formatted(.currency(code: "USD")) }
+    private func money(_ value: Double) -> String { value.formatted(.currency(code: UserDefaults.standard.string(forKey: "aurum.displayCurrency") ?? "USD")) }
 }
 
 struct AddGoalView: View {
@@ -1022,7 +1023,7 @@ struct BudgetsView: View {
         .background(Color.surface1, in: RoundedRectangle(cornerRadius: 14))
         .sheet(isPresented: $showingAdd) { AddBudgetView(store: store) }
     }
-    private func money(_ value: Double) -> String { value.formatted(.currency(code: "USD")) }
+    private func money(_ value: Double) -> String { value.formatted(.currency(code: UserDefaults.standard.string(forKey: "aurum.displayCurrency") ?? "USD")) }
 }
 
 struct RecurringView: View {
@@ -1038,7 +1039,7 @@ struct RecurringView: View {
         .background(Color.surface1, in: RoundedRectangle(cornerRadius: 14))
         .sheet(isPresented: $showingAdd) { AddRecurringView(store: store) }
     }
-    private func money(_ value: Double) -> String { value.formatted(.currency(code: "USD")) }
+    private func money(_ value: Double) -> String { value.formatted(.currency(code: UserDefaults.standard.string(forKey: "aurum.displayCurrency") ?? "USD")) }
 }
 
 struct AddRecurringView: View {
@@ -1094,7 +1095,7 @@ struct AddBudgetView: View {
     }
 }
 
-struct ROIView: View { @State private var investment = "10000"; @State private var monthly = "300"; private var annual: Double { (Double(monthly) ?? 0) * 12 }; var body: some View { Card { VStack(alignment: .leading, spacing: 14) { Text("Return calculator").font(.headline); TextField("Investment", text: $investment).textFieldStyle(.roundedBorder); TextField("Monthly return", text: $monthly).textFieldStyle(.roundedBorder); SummaryGrid(items: [("Annual return", annual.formatted(.currency(code: "USD"))), ("ROI", "\(investment.isEmpty ? "0" : ((annual / (Double(investment) ?? 1)) * 100).formatted(.number.precision(.fractionLength(1))))%"), ("Payback", "\(annual > 0 ? Int((Double(investment) ?? 0) / annual * 12) : 0) months")]) } } } }
+struct ROIView: View { @State private var investment = "10000"; @State private var monthly = "300"; private var annual: Double { (Double(monthly) ?? 0) * 12 }; var body: some View { Card { VStack(alignment: .leading, spacing: 14) { Text("Return calculator").font(.headline); TextField("Investment", text: $investment).textFieldStyle(.roundedBorder); TextField("Monthly return", text: $monthly).textFieldStyle(.roundedBorder); SummaryGrid(items: [("Annual return", annual.formatted(.currency(code: UserDefaults.standard.string(forKey: "aurum.displayCurrency") ?? "USD"))), ("ROI", "\(investment.isEmpty ? "0" : ((annual / (Double(investment) ?? 1)) * 100).formatted(.number.precision(.fractionLength(1))))%"), ("Payback", "\(annual > 0 ? Int((Double(investment) ?? 0) / annual * 12) : 0) months")]) } } } }
 
 enum TransactionType: String, Codable { case expense, income, transfer }
 
@@ -1128,6 +1129,8 @@ struct TransactionItem: Identifiable, Codable {
     let location: LocationInfo?
     let sourceJSON: String?
     let serverID: Int?
+    /// Not on the server. refreshRemote keeps these rows; everything else is replaced.
+    var localOnly: Bool
     var signedAmount: Double { type == .income ? amount : (type == .transfer ? 0 : -amount) }
 
     init(id: UUID, type: TransactionType, amount: Double, description: String, account: String, date: String,
@@ -1135,18 +1138,21 @@ struct TransactionItem: Identifiable, Codable {
          externalID: String? = nil, postedAt: String? = nil, currency: String? = nil, merchant: String? = nil,
          direction: String? = nil, institution: String? = nil, last4: String? = nil,
          categoryPrimary: String? = nil, categoryDetailed: String? = nil, pending: Bool? = nil,
-         location: LocationInfo? = nil, sourceJSON: String? = nil, serverID: Int? = nil) {
+         location: LocationInfo? = nil, sourceJSON: String? = nil, serverID: Int? = nil, localOnly: Bool = false) {
         self.id = id; self.type = type; self.amount = amount; self.description = description; self.account = account; self.date = date
         self.accountID = accountID; self.accountType = accountType
         self.externalID = externalID; self.postedAt = postedAt; self.currency = currency; self.merchant = merchant
         self.direction = direction; self.institution = institution; self.last4 = last4
         self.categoryPrimary = categoryPrimary; self.categoryDetailed = categoryDetailed; self.pending = pending
-        self.location = location; self.sourceJSON = sourceJSON; self.serverID = serverID
+        self.location = location
+        self.sourceJSON = sourceJSON
+        self.serverID = serverID
+        self.localOnly = localOnly
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, type, amount, description, account, date, accountID, accountType, externalID, postedAt, currency, merchant, direction
-        case institution, last4, categoryPrimary, categoryDetailed, pending, location, sourceJSON, serverID
+        case institution, last4, categoryPrimary, categoryDetailed, pending, location, sourceJSON, serverID, localOnly
     }
 
     init(from decoder: Decoder) throws {
@@ -1172,6 +1178,7 @@ struct TransactionItem: Identifiable, Codable {
         location = try values.decodeIfPresent(LocationInfo.self, forKey: .location)
         sourceJSON = try values.decodeIfPresent(String.self, forKey: .sourceJSON)
         serverID = try values.decodeIfPresent(Int.self, forKey: .serverID)
+        localOnly = try values.decodeIfPresent(Bool.self, forKey: .localOnly) ?? false
     }
 }
 
@@ -1232,8 +1239,13 @@ struct RemoteCreatePayload: Encodable, Sendable {
 }
 
 enum KeychainPassword {
-    private static let service = "com.rdsinteractive.aurum.remote-api"
+    private static let service = "com.rabbitmade.aurum.remote-api"
+    private static let legacyService = "com.rdsinteractive.aurum.remote-api"
     static func read() -> String? {
+        read(service: service) ?? read(service: legacyService)
+    }
+
+    private static func read(service: String) -> String? {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
         var result: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
@@ -1278,7 +1290,11 @@ struct RemoteAPIClient {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Basic \(Data("\(username):\(password)".utf8).base64EncodedString())", forHTTPHeaderField: "Authorization")
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.userAuthenticationRequired) }
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        guard (200..<300).contains(http.statusCode) else {
+            if http.statusCode == 401 || http.statusCode == 403 { throw URLError(.userAuthenticationRequired) }
+            throw NSError(domain: "AurumAPI", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode)"])
+        }
         return try JSONDecoder().decode(T.self, from: data)
     }
 
@@ -1465,18 +1481,24 @@ struct RemoteAPIClient {
             remoteAccountBalances = remoteAccounts.reduce(into: [:]) { $0[$1.name] = Double($1.balance ?? "") ?? 0 }
             accountTypes = remoteAccounts.reduce(into: [:]) { $0[$1.name] = $1.type }
             accounts = remoteAccounts.map(\.name)
-            transactions = try await client.transactions().map { item in
+            let currencyCodes = Set(remoteAccounts.map(\.currency))
+            if currencyCodes.count == 1, let code = currencyCodes.first, !code.isEmpty {
+                UserDefaults.standard.set(code, forKey: "aurum.displayCurrency")
+            }
+            let keptLocal = transactions.filter(\.localOnly)
+            let remoteItems = try await client.transactions().map { item in
                 TransactionItem(id: UUID(), type: item.type, amount: abs(Double(item.amount) ?? 0), description: item.description, account: item.account.name, date: item.date, merchant: item.merchant, categoryPrimary: item.category?.name, sourceJSON: nil, serverID: item.id)
-            }.sorted { $0.date == $1.date ? $0.id.uuidString > $1.id.uuidString : $0.date > $1.date }
-            budgets = (try? await client.budgetStatus()) ?? []
+            }
+            transactions = (remoteItems + keptLocal).sorted { $0.date == $1.date ? $0.id.uuidString > $1.id.uuidString : $0.date > $1.date }
+            if let nextBudgets = try? await client.budgetStatus() { budgets = nextBudgets }
             categories = (try? await client.categories()) ?? categories
             let namesByID = Self.categoryNamesByID(categories)
             categoryParents = categories.reduce(into: [:]) { result, child in
                 guard let parentID = child.parentID, let parentName = namesByID[parentID] else { return }
                 result[child.name] = parentName
             }
-            goals = (try? await client.goals()) ?? []
-            recurring = (try? await client.recurring()) ?? []
+            if let nextGoals = try? await client.goals() { goals = nextGoals }
+            if let nextRecurring = try? await client.recurring() { recurring = nextRecurring }
             assets = (try? await client.assets()) ?? assets
             var valuationMap: [Int: [(date: String, value: Double)]] = [:]
             for asset in assets {
@@ -1501,7 +1523,7 @@ struct RemoteAPIClient {
             } catch { connectionStatus = "Server unavailable — local data"; return false }
         }
         guard type != .transfer else { return false }
-        transactions.append(TransactionItem(id: UUID(), type: type, amount: amount, description: description, account: account, date: dateString))
+        transactions.append(TransactionItem(id: UUID(), type: type, amount: amount, description: description, account: account, date: dateString, localOnly: true))
         transactions.sort { $0.date > $1.date }
         return true
     }
@@ -1534,40 +1556,63 @@ struct RemoteAPIClient {
         let accountIndex = headers.firstIndex(of: "account")
         let typeIndex = headers.firstIndex(of: "type")
         var imported: [TransactionItem] = []
+        var existingKeys = Set(transactions.map(Self.dedupeKey))
         for row in rows.dropFirst() where row.count >= headers.count {
             let rawAmount = row[amountIndex].trimmingCharacters(in: .whitespacesAndNewlines)
             let amount = Self.parseAmount(rawAmount)
             guard let value = amount, value != 0 else { continue }
             let type = typeIndex.flatMap { TransactionType(rawValue: row[$0].lowercased()) } ?? (value >= 0 ? .income : .expense)
-            imported.append(TransactionItem(id: UUID(), type: type, amount: abs(value), description: row[descriptionIndex], account: accountIndex.map { row[$0] } ?? "Imported", date: row[dateIndex], currency: "USD"))
+            let item = TransactionItem(id: UUID(), type: type, amount: abs(value), description: row[descriptionIndex], account: accountIndex.map { row[$0] } ?? "Imported", date: row[dateIndex], currency: UserDefaults.standard.string(forKey: "aurum.displayCurrency") ?? "USD", localOnly: true)
+            let key = Self.dedupeKey(item)
+            if existingKeys.contains(key) { continue }
+            existingKeys.insert(key)
+            imported.append(item)
         }
         transactions.insert(contentsOf: imported, at: 0)
         return imported.count
     }
 
     func importJSON(from url: URL) throws -> Int {
-        let imported = try parseJSON(from: url)
-        transactions.insert(contentsOf: imported, at: 0)
-        return imported.count
+        let fresh = withoutDuplicates(try parseJSON(from: url).map { item in
+            var copy = item
+            copy.localOnly = true
+            return copy
+        })
+        transactions.insert(contentsOf: fresh, at: 0)
+        return fresh.count
     }
 
     func importJSONAndSync(from url: URL) async throws -> (count: Int, synced: Bool) {
         let imported = try parseJSON(from: url)
         if remoteAccountIDs.isEmpty { await refreshRemote() }
         guard let client = remoteClient, !remoteAccountIDs.isEmpty else {
-            transactions.insert(contentsOf: imported, at: 0)
-            return (imported.count, false)
+            let fresh = withoutDuplicates(imported.map { item in
+                var copy = item
+                copy.localOnly = true
+                return copy
+            })
+            transactions.insert(contentsOf: fresh, at: 0)
+            return (fresh.count, false)
         }
         let payload = imported.compactMap { item -> RemoteCreatePayload? in
             guard let accountID = remoteAccountIDs[item.account] else { return nil }
-            return RemoteCreatePayload(accountID: accountID, categoryID: nil, transferAccountID: nil, type: item.type, amount: String(format: "%.2f", item.amount), description: item.description, merchant: item.merchant, notes: item.sourceJSON, date: String(item.date.prefix(10)))
+            let markerID = item.externalID ?? "\(item.date)|\(item.amount)|\(item.description)|\(item.account)"
+            var notes = "[import:\(markerID)]"
+            if item.type == .transfer { notes += " · transfer_direction=\(item.direction == "in" ? "in" : "out")" }
+            if let sourceJSON = item.sourceJSON { notes += " · \(sourceJSON)" }
+            return RemoteCreatePayload(accountID: accountID, categoryID: nil, transferAccountID: nil, type: item.type, amount: String(format: "%.2f", item.amount), description: item.description, merchant: item.merchant, notes: notes, date: String(item.date.prefix(10)))
         }
         // Keep the import all-or-nothing from the user's point of view. A
         // transfer needs its destination account, and an unknown account must
         // never be silently reassigned to another server account.
         guard payload.count == imported.count else {
-            transactions.insert(contentsOf: imported, at: 0)
-            return (imported.count, false)
+            let fresh = withoutDuplicates(imported.map { item in
+                var copy = item
+                copy.localOnly = true
+                return copy
+            })
+            transactions.insert(contentsOf: fresh, at: 0)
+            return (fresh.count, false)
         }
         _ = try await client.bulkCreate(payload)
         await refreshRemote()
@@ -1587,15 +1632,45 @@ struct RemoteAPIClient {
         if let data = try? JSONEncoder().encode(transactions) { UserDefaults.standard.set(data, forKey: Self.storageKey) }
     }
 
-    private static func parseAmount(_ raw: String) -> Double? {
-        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: " ", with: "")
-        let comma = value.lastIndex(of: ",")
-        let dot = value.lastIndex(of: ".")
-        if let comma, let dot {
-            if comma > dot { value = value.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".") }
-            else { value = value.replacingOccurrences(of: ",", with: "") }
-        } else if comma != nil { value = value.replacingOccurrences(of: ",", with: ".") }
-        return Double(value)
+    nonisolated static func parseAmount(_ raw: String) -> Double? {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{00A0}", with: "")
+        guard !value.isEmpty else { return nil }
+        let negative = value.hasPrefix("-")
+        if negative { value.removeFirst() }
+        guard !value.isEmpty else { return nil }
+        let hasComma = value.contains(",")
+        let hasDot = value.contains(".")
+        if hasComma && hasDot {
+            if let comma = value.lastIndex(of: ","), let dot = value.lastIndex(of: "."), comma > dot {
+                value = value.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
+            } else {
+                value = value.replacingOccurrences(of: ",", with: "")
+            }
+        } else if hasComma {
+            if value.range(of: #"^\d{1,3}(,\d{3})+$"#, options: .regularExpression) != nil {
+                value = value.replacingOccurrences(of: ",", with: "")
+            } else {
+                value = value.replacingOccurrences(of: ",", with: ".")
+            }
+        } else if value.range(of: #"^\d{1,3}(\.\d{3})+$"#, options: .regularExpression) != nil {
+            value = value.replacingOccurrences(of: ".", with: "")
+        }
+        guard let number = Double(value), number.isFinite else { return nil }
+        return negative ? -number : number
+    }
+
+    private static func dedupeKey(_ item: TransactionItem) -> String {
+        "\(item.date)|\(String(format: "%.2f", item.amount))|\(item.description)|\(item.account)"
+    }
+
+    private func withoutDuplicates(_ items: [TransactionItem]) -> [TransactionItem] {
+        var seen = Set(transactions.map(Self.dedupeKey))
+        return items.filter { item in
+            let key = Self.dedupeKey(item)
+            if seen.contains(key) { return false }
+            seen.insert(key)
+            return true
+        }
     }
 
     private static let isoDate: DateFormatter = { let formatter = DateFormatter(); formatter.dateFormat = "yyyy-MM-dd"; return formatter }()
@@ -1629,8 +1704,11 @@ enum JSONImporter {
         let rawType = string(value(record, keys: ["direction", "type"]))?.lowercased()
         let detailedCategory = string(value(record, keys: ["personal_finance_category_detailed"]))?.lowercased()
         let name = string(value(record, keys: ["name", "merchant_name"]))?.lowercased() ?? ""
-        if rawType == "credit_card_payment" || rawType == "card_payment" || detailedCategory == "transfers_credit_card_payment" || name.contains("credit card payment") { return nil }
-        let income = ["credit", "income", "refund", "inflow", "deposit"].contains(rawType) || (rawType == nil && amount < 0)
+        let isCardPayment = rawType == "credit_card_payment" || rawType == "card_payment" || detailedCategory == "transfers_credit_card_payment" || name.contains("credit card payment")
+        let hasNormalized = record["normalized_amount"] != nil
+        let income = ["credit", "income", "refund", "inflow", "deposit"].contains(rawType ?? "")
+            || (hasNormalized && amount >= 0 && !["debit", "expense", "outflow", "withdrawal"].contains(rawType ?? ""))
+            || (!hasNormalized && rawType == nil && amount < 0)
         let accountObject = record["account"] as? Record
         let categoryObject = record["category"] as? Record ?? record["personal_finance_category"] as? Record
         let locationObject = record["location"] as? Record
@@ -1640,12 +1718,13 @@ enum JSONImporter {
         let account = string(value(record, keys: ["account_name", "card_name", "card"]))
             ?? accountObject.flatMap { string(value($0, keys: ["name", "id"])) }
             ?? "Imported"
+        let resolvedType: TransactionType = isCardPayment || rawType == "transfer" ? .transfer : (income ? .income : .expense)
         let sourceJSON = (try? JSONSerialization.data(withJSONObject: record)).flatMap { String(data: $0, encoding: .utf8) }
         let location = locationObject.map {
             LocationInfo(address: string(value($0, keys: ["address"])), city: string(value($0, keys: ["city"])), state: string(value($0, keys: ["state"])), postalCode: string(value($0, keys: ["postal_code", "postalCode"])), country: string(value($0, keys: ["country"])))
         } ?? ((record["location_address"] != nil || record["location_city"] != nil) ? LocationInfo(address: string(record["location_address"]), city: string(record["location_city"]), state: string(record["location_region"]), postalCode: string(record["location_postal_code"]), country: string(record["location_country"])) : nil)
         return TransactionItem(
-            id: UUID(), type: income ? .income : .expense, amount: abs(amount), description: description,
+            id: UUID(), type: resolvedType, amount: abs(amount), description: description,
             account: account, date: String(string(rawDate) ?? "").prefix(10).description,
             accountID: string(value(record, keys: ["account_id"])) ?? accountObject.flatMap { string(value($0, keys: ["id"])) },
             accountType: string(value(record, keys: ["account_type"])) ?? accountObject.flatMap { string(value($0, keys: ["type"])) },
@@ -1653,7 +1732,7 @@ enum JSONImporter {
             postedAt: string(value(record, keys: ["posted_at", "posted_datetime", "posting_date"])),
             currency: string(value(record, keys: ["currency", "currency_code", "iso_currency_code"])) ?? accountObject.flatMap { string(value($0, keys: ["currency"])) },
             merchant: string(value(record, keys: ["merchant", "merchant_name", "payee", "counterparty", "vendor", "store"])),
-            direction: rawType,
+            direction: resolvedType == .transfer ? (income ? "in" : "out") : rawType,
             institution: string(value(record, keys: ["bank", "institution", "institution_name", "provider"])) ?? accountObject.flatMap { string(value($0, keys: ["institution", "bank"])) },
             last4: string(value(record, keys: ["last4", "last_4", "mask", "account_mask", "card_last4"])) ?? accountObject.flatMap { string(value($0, keys: ["last4", "last_4"])) },
             categoryPrimary: string(value(categoryObject ?? [:], keys: ["primary", "personal_finance_category_primary", "name"])) ?? string(value(record, keys: ["category_name", "personal_finance_category_primary"])),
@@ -1678,7 +1757,7 @@ enum JSONImporter {
     private static func number(_ value: Any?) -> Double? {
         if let value = value as? NSNumber { return value.doubleValue }
         guard let raw = string(value) else { return nil }
-        return Double(raw.replacingOccurrences(of: ",", with: ".").replacingOccurrences(of: " ", with: ""))
+        return FinanceStore.parseAmount(raw)
     }
 }
 
