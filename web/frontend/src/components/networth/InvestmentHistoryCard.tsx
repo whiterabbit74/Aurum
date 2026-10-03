@@ -19,6 +19,7 @@ export function InvestmentHistoryCard({ assets }: InvestmentHistoryCardProps) {
     })),
   });
   const loading = queries.some((query) => query.isLoading);
+  const failed = queries.some((query) => query.isError);
 
   return (
     <Card>
@@ -28,6 +29,8 @@ export function InvestmentHistoryCard({ assets }: InvestmentHistoryCardProps) {
       <CardContent>
         {loading ? (
           <p className="py-6 text-center text-sm text-text-muted">{t("common.loading")}</p>
+        ) : failed ? (
+          <p className="py-6 text-center text-sm text-danger">{t("common.loadError")}</p>
         ) : investments.length === 0 ? (
           <p className="py-6 text-center text-sm text-text-muted">{t("netWorth.investmentHistoryEmpty")}</p>
         ) : (

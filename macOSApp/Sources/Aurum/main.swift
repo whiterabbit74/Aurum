@@ -177,6 +177,7 @@ struct ContentView: View {
         switch selection {
         case "Dashboard": DashboardView(store: store) { category, month in
             transactionCategory = category
+            transactionSubcategory = nil
             transactionAccount = nil
             transactionMonth = month
             selection = "Transactions"
@@ -185,6 +186,7 @@ struct ContentView: View {
         default: WorkspaceView(title: selection, store: store, theme: $theme) { account in
             transactionAccount = account
             transactionCategory = nil
+            transactionSubcategory = nil
             transactionMonth = nil
             selection = "Transactions"
         } onCategorySelected: { category, subcategory in
@@ -196,6 +198,7 @@ struct ContentView: View {
         } onMonthSelected: { month in
             transactionMonth = month
             transactionCategory = nil
+            transactionSubcategory = nil
             transactionAccount = nil
             selection = "Transactions"
         }
@@ -1131,7 +1134,11 @@ struct TransactionItem: Identifiable, Codable {
     let serverID: Int?
     /// Not on the server. refreshRemote keeps these rows; everything else is replaced.
     var localOnly: Bool
-    var signedAmount: Double { type == .income ? amount : (type == .transfer ? 0 : -amount) }
+    var signedAmount: Double {
+        if type == .income { return amount }
+        if type == .transfer { return direction == "in" ? amount : (direction == "out" ? -amount : 0) }
+        return -amount
+    }
 
     init(id: UUID, type: TransactionType, amount: Double, description: String, account: String, date: String,
          accountID: String? = nil, accountType: String? = nil,
@@ -1321,23 +1328,23 @@ struct RemoteAPIClient {
     func recurring() async throws -> [RemoteRecurring] { try await request("recurring") }
 
     func createGoal(name: String, target: Double) async throws {
-        let body = try JSONEncoder().encode(["name": name, "target_amount": String(format: "%.2f", target)])
+        let body = try JSONEncoder().encode(["name": name, "target_amount": FinanceStore.posixDecimal(target)])
         let _: RemoteGoal = try await request("goals", method: "POST", body: body)
     }
 
     func createBudget(categoryID: Int, limit: Double) async throws {
-        let body = try JSONEncoder().encode(RemoteBudgetPayload(categoryID: categoryID, monthlyLimit: String(format: "%.2f", limit)))
+        let body = try JSONEncoder().encode(RemoteBudgetPayload(categoryID: categoryID, monthlyLimit: FinanceStore.posixDecimal(limit)))
         let _: RemoteBudgetRead = try await request("budgets", method: "POST", body: body)
     }
 
     func createRecurring(accountID: Int, type: TransactionType, amount: Double, description: String, frequency: String, anchorDate: String) async throws {
-        let payload = RemoteRecurringPayload(accountID: accountID, categoryID: nil, transferAccountID: nil, type: type, amount: String(format: "%.2f", amount), description: description, frequency: frequency, anchorDate: anchorDate)
+        let payload = RemoteRecurringPayload(accountID: accountID, categoryID: nil, transferAccountID: nil, type: type, amount: FinanceStore.posixDecimal(amount), description: description, frequency: frequency, anchorDate: anchorDate)
         let body = try JSONEncoder().encode(payload)
         let _: RemoteRecurring = try await request("recurring", method: "POST", body: body)
     }
 
     func create(accountID: Int, transferAccountID: Int?, categoryID: Int?, type: TransactionType, amount: Double, description: String, date: String) async throws {
-        let payload: [String: Any] = ["account_id": accountID, "category_id": categoryID ?? NSNull(), "transfer_account_id": transferAccountID ?? NSNull(), "type": type.rawValue, "amount": String(format: "%.2f", amount), "description": description, "date": date]
+        let payload: [String: Any] = ["account_id": accountID, "category_id": categoryID ?? NSNull(), "transfer_account_id": transferAccountID ?? NSNull(), "type": type.rawValue, "amount": FinanceStore.posixDecimal(amount), "description": description, "date": date]
         let body = try JSONSerialization.data(withJSONObject: payload)
         let _: RemoteTransaction = try await request("transactions", method: "POST", body: body)
     }
@@ -1485,9 +1492,13 @@ struct RemoteAPIClient {
             if currencyCodes.count == 1, let code = currencyCodes.first, !code.isEmpty {
                 UserDefaults.standard.set(code, forKey: "aurum.displayCurrency")
             }
-            let keptLocal = transactions.filter(\.localOnly)
+            let stored = UserDefaults.standard.data(forKey: Self.storageKey).flatMap { try? JSONDecoder().decode([TransactionItem].self, from: $0) } ?? []
+            var keptByKey: [String: TransactionItem] = [:]
+            for item in stored where item.localOnly { keptByKey[Self.dedupeKey(item)] = item }
+            for item in transactions where item.localOnly { keptByKey[Self.dedupeKey(item)] = item }
+            let keptLocal = Array(keptByKey.values)
             let remoteItems = try await client.transactions().map { item in
-                TransactionItem(id: UUID(), type: item.type, amount: abs(Double(item.amount) ?? 0), description: item.description, account: item.account.name, date: item.date, merchant: item.merchant, categoryPrimary: item.category?.name, sourceJSON: nil, serverID: item.id)
+                TransactionItem(id: UUID(), type: item.type, amount: abs(Double(item.amount) ?? 0), description: item.description, account: item.account.name, date: item.date, currency: item.account.currency, merchant: item.merchant, categoryPrimary: item.category?.name, sourceJSON: nil, serverID: item.id)
             }
             transactions = (remoteItems + keptLocal).sorted { $0.date == $1.date ? $0.id.uuidString > $1.id.uuidString : $0.date > $1.date }
             if let nextBudgets = try? await client.budgetStatus() { budgets = nextBudgets }
@@ -1500,7 +1511,8 @@ struct RemoteAPIClient {
             if let nextGoals = try? await client.goals() { goals = nextGoals }
             if let nextRecurring = try? await client.recurring() { recurring = nextRecurring }
             assets = (try? await client.assets()) ?? assets
-            var valuationMap: [Int: [(date: String, value: Double)]] = [:]
+            let assetIDs = Set(assets.map(\.id))
+            var valuationMap = assetValuations.filter { assetIDs.contains($0.key) }
             for asset in assets {
                 if let values = try? await client.valuations(assetID: asset.id) {
                     valuationMap[asset.id] = values.map { ($0.asOfDate, Double($0.value) ?? 0) }
@@ -1594,18 +1606,24 @@ struct RemoteAPIClient {
             transactions.insert(contentsOf: fresh, at: 0)
             return (fresh.count, false)
         }
-        let payload = imported.compactMap { item -> RemoteCreatePayload? in
+        let sendable = imported.filter { item in
+            item.amount > 0 && String(item.date.prefix(10)).range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil
+        }
+        let payload = sendable.compactMap { item -> RemoteCreatePayload? in
             guard let accountID = remoteAccountIDs[item.account] else { return nil }
             let markerID = item.externalID ?? "\(item.date)|\(item.amount)|\(item.description)|\(item.account)"
             var notes = "[import:\(markerID)]"
             if item.type == .transfer { notes += " · transfer_direction=\(item.direction == "in" ? "in" : "out")" }
             if let sourceJSON = item.sourceJSON { notes += " · \(sourceJSON)" }
-            return RemoteCreatePayload(accountID: accountID, categoryID: nil, transferAccountID: nil, type: item.type, amount: String(format: "%.2f", item.amount), description: item.description, merchant: item.merchant, notes: notes, date: String(item.date.prefix(10)))
+            let merchant = item.merchant.map { String($0.prefix(150)) }
+            return RemoteCreatePayload(accountID: accountID, categoryID: nil, transferAccountID: nil, type: item.type, amount: Self.posixDecimal(item.amount), description: String(item.description.prefix(255)), merchant: merchant, notes: notes, date: String(item.date.prefix(10)))
         }
         // Keep the import all-or-nothing from the user's point of view. A
         // transfer needs its destination account, and an unknown account must
-        // never be silently reassigned to another server account.
-        guard payload.count == imported.count else {
+        // never be silently reassigned to another server account. Zero amounts
+        // and non-ISO dates are dropped first so one bad row does not 422 the batch.
+        guard !sendable.isEmpty else { return (0, true) }
+        guard payload.count == sendable.count else {
             let fresh = withoutDuplicates(imported.map { item in
                 var copy = item
                 copy.localOnly = true
@@ -1616,7 +1634,7 @@ struct RemoteAPIClient {
         }
         _ = try await client.bulkCreate(payload)
         await refreshRemote()
-        return (imported.count, true)
+        return (sendable.count, true)
     }
 
     private func parseJSON(from url: URL) throws -> [TransactionItem] {
@@ -1630,6 +1648,10 @@ struct RemoteAPIClient {
 
     private func save() {
         if let data = try? JSONEncoder().encode(transactions) { UserDefaults.standard.set(data, forKey: Self.storageKey) }
+    }
+
+    nonisolated static func posixDecimal(_ value: Double) -> String {
+        String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), value)
     }
 
     nonisolated static func parseAmount(_ raw: String) -> Double? {
@@ -1660,7 +1682,7 @@ struct RemoteAPIClient {
     }
 
     private static func dedupeKey(_ item: TransactionItem) -> String {
-        "\(item.date)|\(String(format: "%.2f", item.amount))|\(item.description)|\(item.account)"
+        "\(item.date)|\(posixDecimal(item.amount))|\(item.description)|\(item.account)"
     }
 
     private func withoutDuplicates(_ items: [TransactionItem]) -> [TransactionItem] {
@@ -1702,9 +1724,10 @@ enum JSONImporter {
         guard let rawDate = value(record, keys: ["date", "transaction_date", "posted_date", "posting_date", "authorized_date", "datetime", "posted_datetime", "timestamp"]),
               let amount = number(value(record, keys: ["normalized_amount", "amount", "transaction_amount", "value", "total"])) else { return nil }
         let rawType = string(value(record, keys: ["direction", "type"]))?.lowercased()
-        let detailedCategory = string(value(record, keys: ["personal_finance_category_detailed"]))?.lowercased()
+        let detailedCategory = string(value(record, keys: ["corrected_detailed", "personal_finance_category_detailed"]))?.lowercased()
+        let primaryCategory = string(value(record, keys: ["corrected_primary", "personal_finance_category_primary"]))?.lowercased()
         let name = string(value(record, keys: ["name", "merchant_name"]))?.lowercased() ?? ""
-        let isCardPayment = rawType == "credit_card_payment" || rawType == "card_payment" || detailedCategory == "transfers_credit_card_payment" || name.contains("credit card payment")
+        let isCardPayment = rawType == "credit_card_payment" || rawType == "card_payment" || (detailedCategory?.contains("credit_card_payment") ?? false) || name.contains("credit card payment")
         let hasNormalized = record["normalized_amount"] != nil
         let income = ["credit", "income", "refund", "inflow", "deposit"].contains(rawType ?? "")
             || (hasNormalized && amount >= 0 && !["debit", "expense", "outflow", "withdrawal"].contains(rawType ?? ""))
@@ -1718,7 +1741,7 @@ enum JSONImporter {
         let account = string(value(record, keys: ["account_name", "card_name", "card"]))
             ?? accountObject.flatMap { string(value($0, keys: ["name", "id"])) }
             ?? "Imported"
-        let resolvedType: TransactionType = isCardPayment || rawType == "transfer" ? .transfer : (income ? .income : .expense)
+        let resolvedType: TransactionType = isCardPayment || rawType == "transfer" || primaryCategory == "transfers" ? .transfer : (income ? .income : .expense)
         let sourceJSON = (try? JSONSerialization.data(withJSONObject: record)).flatMap { String(data: $0, encoding: .utf8) }
         let location = locationObject.map {
             LocationInfo(address: string(value($0, keys: ["address"])), city: string(value($0, keys: ["city"])), state: string(value($0, keys: ["state"])), postalCode: string(value($0, keys: ["postal_code", "postalCode"])), country: string(value($0, keys: ["country"])))

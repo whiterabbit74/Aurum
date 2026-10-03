@@ -30,6 +30,10 @@ class AccountBackup(BaseModel):
     # resetting every account to zero.
     opening_balance: Decimal = Decimal("0")
     opening_balance_date: date_ | None = None
+    # Absent in backups exported before timestamps were kept. Restore then
+    # lets the database fill them instead of writing NULL.
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 class CategoryBackup(BaseModel):
@@ -75,6 +79,8 @@ class TransactionBackup(BaseModel):
     # explicitly in build_backup() from the `tags` relationship, since
     # from_attributes can't map a `tags` relationship to a `tag_ids` field.
     tag_ids: list[int] = Field(default_factory=list)
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 class AssetBackup(BaseModel):
@@ -92,6 +98,8 @@ class AssetBackup(BaseModel):
     # Defaulted so a backup exported before risk_level existed still
     # imports cleanly under the same format version.
     risk_level: RiskLevel = RiskLevel.MEDIUM
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 class AssetValuationBackup(BaseModel):
@@ -109,6 +117,8 @@ class BudgetBackup(BaseModel):
     id: int
     category_id: int
     monthly_limit: Decimal
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 class GoalBackup(BaseModel):
@@ -118,6 +128,8 @@ class GoalBackup(BaseModel):
     name: str
     target_amount: Decimal
     target_date: date_ | None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 class GoalContributionBackup(BaseModel):
@@ -146,6 +158,8 @@ class RecurringTransactionBackup(BaseModel):
     anchor_date: date_
     last_posted_date: date_ | None
     is_active: bool
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 class AppSettingsBackup(BaseModel):

@@ -59,7 +59,7 @@ export function ReportsPage() {
   const { startDate, endDate } = computeRange(range, customRange);
   const { data: ranking, isLoading: isRankingLoading, isError: isRankingError } = useCategoryRanking("expense", startDate, endDate);
   const { data: report, isLoading: isReportLoading, isError: isReportError } = useCategorySpendingReport(categoryId, startDate, endDate);
-  const { data: transactions, isLoading: isTransactionsLoading } = useTransactions({
+  const { data: transactions, isLoading: isTransactionsLoading, isError: isTransactionsError } = useTransactions({
     category_id: categoryId ?? undefined,
     start_date: startDate,
     end_date: endDate,
@@ -161,6 +161,7 @@ export function ReportsPage() {
       <CategoryRankingCard
         items={ranking?.items ?? []}
         isLoading={isRankingLoading}
+        isError={isRankingError}
         selectedCategoryId={categoryId}
         onSelectCategory={(id) => {
           setCategoryId(id);
@@ -188,7 +189,9 @@ export function ReportsPage() {
             <option value="amount_desc">{t("transactions.sortAmountDesc")}</option>
             <option value="amount_asc">{t("transactions.sortAmountAsc")}</option>
           </Select>
-          {isTransactionsLoading ? (
+          {isTransactionsError ? (
+            <p className="py-12 text-center text-sm text-danger">{t("common.loadError")}</p>
+          ) : isTransactionsLoading ? (
             <p className="py-12 text-center text-sm text-text-muted">{t("common.loading")}</p>
           ) : (
             <TransactionsTable items={transactions?.items ?? []} onEdit={handleEdit} onDelete={handleDelete} />

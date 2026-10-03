@@ -8,6 +8,7 @@ import type { CategoryRankingItem } from "@/types";
 interface CategoryRankingCardProps {
   items: CategoryRankingItem[];
   isLoading: boolean;
+  isError?: boolean;
   selectedCategoryId: number | null;
   onSelectCategory: (categoryId: number) => void;
 }
@@ -17,7 +18,7 @@ interface CategoryRankingCardProps {
  * detail chart below (locked to one category), this is "which category
  * costs the most" across the whole range at once. Clicking a row drills
  * into that category in the detail chart/transaction list below. */
-export function CategoryRankingCard({ items, isLoading, selectedCategoryId, onSelectCategory }: CategoryRankingCardProps) {
+export function CategoryRankingCard({ items, isLoading, isError = false, selectedCategoryId, onSelectCategory }: CategoryRankingCardProps) {
   const { t } = useTranslation();
 
   return (
@@ -28,6 +29,8 @@ export function CategoryRankingCard({ items, isLoading, selectedCategoryId, onSe
       <CardContent>
         {isLoading ? (
           <p className="py-10 text-center text-sm text-text-muted">{t("common.loading")}</p>
+        ) : isError ? (
+          <p className="py-10 text-center text-sm text-danger">{t("common.loadError")}</p>
         ) : items.length === 0 ? (
           <p className="py-10 text-center text-sm text-text-muted">{t("reports.noRankingData")}</p>
         ) : (

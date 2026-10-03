@@ -39,10 +39,11 @@ interface AlertBannerProps {
  * net-worth decline — computed server-side from data that already exists,
  * no configuration. Renders nothing when there's nothing to flag. */
 export function AlertBanner({ excludeKeys }: AlertBannerProps = {}) {
-  const { data } = useFinancialAlerts();
+  const { data, isError } = useFinancialAlerts();
   const { t } = useTranslation();
   const alerts = (data?.alerts ?? []).filter((alert) => !excludeKeys?.includes(alert.key));
 
+  if (isError) return <p className="text-sm text-danger">{t("common.loadError")}</p>;
   if (alerts.length === 0) return null;
 
   return (

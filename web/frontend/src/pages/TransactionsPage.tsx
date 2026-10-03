@@ -13,6 +13,7 @@ import { useAccounts } from "@/hooks/useAccounts";
 import { useCategories } from "@/hooks/useCategories";
 import { useTags } from "@/hooks/useTags";
 import type { TransactionSort } from "@/api/transactions";
+import { ApiError } from "@/api/client";
 import { useTranslation } from "@/lib/i18n";
 import { translateCategoryName } from "@/lib/categoryLabels";
 import type { Transaction, TransactionType } from "@/types";
@@ -153,7 +154,9 @@ export function TransactionsPage() {
 
   function handleDelete(transaction: Transaction) {
     if (window.confirm(t("transactions.confirmDelete", { description: transaction.description }))) {
-      deleteTransaction.mutate(transaction.id);
+      deleteTransaction.mutate(transaction.id, {
+        onError: (error) => window.alert(error instanceof ApiError ? error.message : t("transactions.failedToLoad")),
+      });
     }
   }
 

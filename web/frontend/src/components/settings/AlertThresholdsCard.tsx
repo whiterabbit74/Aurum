@@ -36,11 +36,20 @@ export function AlertThresholdsCard() {
     setIdleCashDays(String(settings.idle_cash_threshold_days));
   }, [settings]);
 
+  function revertFields() {
+    if (!settings) return;
+    setCashFlowMonths(String(settings.negative_cash_flow_threshold_months));
+    setNetWorthMonths(String(settings.net_worth_decline_threshold_months));
+    setRiskyPercent(String(settings.risky_allocation_threshold_percent));
+    setIdleCashAmount(settings.idle_cash_threshold_amount);
+    setIdleCashDays(String(settings.idle_cash_threshold_days));
+  }
+
   function commitCashFlowMonths() {
     const value = clamp(Number(cashFlowMonths) || MIN_MONTHS, MIN_MONTHS, MAX_MONTHS);
     setCashFlowMonths(String(value));
     if (settings && value !== settings.negative_cash_flow_threshold_months) {
-      updateSettings.mutate({ negative_cash_flow_threshold_months: value });
+      updateSettings.mutate({ negative_cash_flow_threshold_months: value }, { onError: revertFields });
     }
   }
 
@@ -48,7 +57,7 @@ export function AlertThresholdsCard() {
     const value = clamp(Number(netWorthMonths) || MIN_MONTHS, MIN_MONTHS, MAX_MONTHS);
     setNetWorthMonths(String(value));
     if (settings && value !== settings.net_worth_decline_threshold_months) {
-      updateSettings.mutate({ net_worth_decline_threshold_months: value });
+      updateSettings.mutate({ net_worth_decline_threshold_months: value }, { onError: revertFields });
     }
   }
 
@@ -56,7 +65,7 @@ export function AlertThresholdsCard() {
     const value = clamp(Number(riskyPercent) || MIN_PERCENT, MIN_PERCENT, MAX_PERCENT);
     setRiskyPercent(String(value));
     if (settings && value !== settings.risky_allocation_threshold_percent) {
-      updateSettings.mutate({ risky_allocation_threshold_percent: value });
+      updateSettings.mutate({ risky_allocation_threshold_percent: value }, { onError: revertFields });
     }
   }
 
@@ -64,7 +73,7 @@ export function AlertThresholdsCard() {
     const value = Math.max(MIN_AMOUNT, Number(idleCashAmount) || MIN_AMOUNT).toFixed(2);
     setIdleCashAmount(value);
     if (settings && value !== settings.idle_cash_threshold_amount) {
-      updateSettings.mutate({ idle_cash_threshold_amount: value });
+      updateSettings.mutate({ idle_cash_threshold_amount: value }, { onError: revertFields });
     }
   }
 
@@ -72,7 +81,7 @@ export function AlertThresholdsCard() {
     const value = clamp(Number(idleCashDays) || MIN_DAYS, MIN_DAYS, MAX_DAYS);
     setIdleCashDays(String(value));
     if (settings && value !== settings.idle_cash_threshold_days) {
-      updateSettings.mutate({ idle_cash_threshold_days: value });
+      updateSettings.mutate({ idle_cash_threshold_days: value }, { onError: revertFields });
     }
   }
 

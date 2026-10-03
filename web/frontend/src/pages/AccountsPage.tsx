@@ -30,7 +30,10 @@ export function AccountsPage() {
   }
 
   function handleToggleArchived(account: AccountWithBalance) {
-    updateAccount.mutate({ id: account.id, input: { is_archived: !account.is_archived } });
+    updateAccount.mutate(
+      { id: account.id, input: { is_archived: !account.is_archived } },
+      { onError: (error) => window.alert(error instanceof ApiError ? error.message : t("common.loadError")) },
+    );
   }
 
   function handleDelete(account: AccountWithBalance) {

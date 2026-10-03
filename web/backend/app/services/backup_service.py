@@ -13,11 +13,21 @@ import logging
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
+from pydantic import BaseModel
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 logger = logging.getLogger(__name__)
+
+
+def _without_empty_timestamps(row: BaseModel, exclude: set[str] | None = None) -> dict:
+    """Drop missing timestamps so an older file does not insert NULL into NOT NULL columns."""
+    data = row.model_dump(exclude=exclude)
+    for key in ("created_at", "updated_at"):
+        if data.get(key) is None:
+            data.pop(key, None)
+    return data
 
 from app.core.config import APP_VERSION
 from app.models.account import Account
@@ -175,9 +185,9 @@ async def restore_backup(session: AsyncSession, payload: BackupPayload) -> None:
         # ahead of the row it points to.
         categories_in_order = sorted(payload.categories, key=lambda row: row.parent_id is not None)
 
-        session.add_all(Account(**row.model_dump()) for row in payload.accounts)
+        session.add_all(Account(**_without_empty_timestamps(row)) for row in payload.accounts)
         session.add_all(Category(**row.model_dump()) for row in categories_in_order)
-        session.add_all(Asset(**row.model_dump()) for row in payload.assets)
+        session.add_all(Asset(**_without_empty_timestamps(row)) for row in payload.assets)
 
         # Tags and transactions are kept in id-keyed dicts (rather than a
         # plain add_all) — transaction.tags is a relationship, not a column
@@ -190,15 +200,15 @@ async def restore_backup(session: AsyncSession, payload: BackupPayload) -> None:
         # otherwise trigger an implicit lazy-load, which async SQLAlchemy
         # can't do outside an explicit await (MissingGreenlet).
         transactions_by_id = {
-            row.id: Transaction(**row.model_dump(exclude={"tag_ids"}), tags=[]) for row in payload.transactions
+            row.id: Transaction(**_without_empty_timestamps(row, exclude={"tag_ids"}), tags=[]) for row in payload.transactions
         }
         session.add_all(transactions_by_id.values())
 
         session.add_all(AssetValuation(**row.model_dump()) for row in payload.asset_valuations)
-        session.add_all(Budget(**row.model_dump()) for row in payload.budgets)
-        session.add_all(Goal(**row.model_dump()) for row in payload.goals)
+        session.add_all(Budget(**_without_empty_timestamps(row)) for row in payload.budgets)
+        session.add_all(Goal(**_without_empty_timestamps(row)) for row in payload.goals)
         session.add_all(GoalContribution(**row.model_dump()) for row in payload.goal_contributions)
-        session.add_all(RecurringTransaction(**row.model_dump()) for row in payload.recurring_transactions)
+        session.add_all(RecurringTransaction(**_without_empty_timestamps(row)) for row in payload.recurring_transactions)
         await session.flush()
 
         for row in payload.transactions:
