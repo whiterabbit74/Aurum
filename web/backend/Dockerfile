@@ -14,6 +14,10 @@ RUN pip install --upgrade pip && pip install -r requirements.txt
 
 COPY . .
 
+# No root inside the container: the app writes nothing to its own tree.
+RUN useradd --system --uid 10001 --no-create-home aurum
+USER aurum
+
 EXPOSE 8000
 
 HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 \

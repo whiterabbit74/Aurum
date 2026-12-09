@@ -16,7 +16,7 @@ set -eu
 AUTH_FRAGMENT=/etc/nginx/basic-auth.conf
 
 if [ -n "${AURUM_BASIC_AUTH_USER:-}" ] && [ -n "${AURUM_BASIC_AUTH_PASSWORD:-}" ]; then
-  HASH="$(openssl passwd -apr1 "$AURUM_BASIC_AUTH_PASSWORD")"
+  HASH="$(openssl passwd -6 "$AURUM_BASIC_AUTH_PASSWORD")"
   echo "${AURUM_BASIC_AUTH_USER}:${HASH}" > /etc/nginx/.htpasswd
   cat > "$AUTH_FRAGMENT" <<EOF
 auth_basic "Aurum";
